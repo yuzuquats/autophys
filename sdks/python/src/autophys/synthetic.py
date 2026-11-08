@@ -380,10 +380,192 @@ def _fake_reasoner():
     return ReasonLanePolicy(FakeReasoner(heuristic_responder))
 
 
+class DiscoveryScriptedPolicy:
+    """No-LLM discovery baseline: a fixed plan over the discovery actions, read from the facts.
+
+    With ``facts["discovery"]`` present: inspect_data -> optimize_parameters -> score_hypotheses, then
+
+    * **data first**, when the root is not cleanly ``scored`` (underdetermined or inadequate) and two
+      experiments remain: rank_discriminating -> request_experiment -> optimize_parameters ->
+      score_hypotheses, so structures are judged on more than the case's opening run;
+    * the root passed its adequacy check: :class:`~autophys.agent.ScriptedPolicy`'s calibration sequence
+      from there (sensitivity -> rank -> request -> refit -> validate -> stop), claiming no structure;
+    * otherwise: propose_model(k=4) -> score_hypotheses -> adopt the highest-belief ``scored`` child ->
+      optimize_parameters -> rank_discriminating -> request_experiment (fresh data for the claim) ->
+      test_claim(adopted) -> optimize_parameters -> validate_predictions -> stop(validated, structure=adopted).
+      When no child is adoptable and the data-first block has not run, it runs then and adoption is retried.
+
+    k = 4 takes every production (change_exponent, add_offset, add_term, add_state). test_claim precedes the
+    refit on purpose: fitting records the train split as exposure for the working structure (harness rule
+    3), which would leave no fresh observation to test on. Requests take the designer's top candidate, else
+    the first unused catalogue entry. Every step is attempted once whatever its result (a refused action is
+    not retried); a plan that cannot reach its claim stops ``inconclusive``, as does any decision with one
+    step left, so the run never loops into ``budget_exhausted``. Rule 9 still judges the claim: under
+    ``null_claim`` the adopted node is never supported and the validated stop is demoted, as expected.
+
+    Without ``facts["discovery"]`` (the ``bare`` arm, or any project with discovery disabled) every decision
+    is ``ScriptedPolicy``'s. The switch reads the facts, never the configuration, so the policy is the same
+    object in every arm. One instance serves one investigation.
+    """
+
+    name = "discovery-scripted"
+    #: Refinements requested from the proposer: every production of the formula grammar.
+    k = 4
+
+    def __init__(self) -> None:
+        from .agent import ScriptedPolicy
+
+        self.calibration = ScriptedPolicy()
+        self.done: list[str] = []
+        self.branch: str | None = None  # "adequate" | "discover", fixed once the root's scores are final
+        self.adopted: str | None = None
+
+    def decide(self, f: dict):
+        from .agent import render_facts
+
+        return self._choose(f), {"evidence_text": render_facts(f), "raw_output": None}
+
+    # --- plan ---------------------------------------------------------------
+    def _choose(self, f: dict):
+        from .agent import Decision
+
+        d = f.get("discovery")
+        if not d:
+            return self.calibration._choose(f)
+
+        def dec(label: str, action: str, args: dict, why: str):
+            self.done.append(label)
+            return Decision(why, [f"plan step {label}"], action, args, why)
+
+        def stop(status: str, why: str, structure: str | None = None):
+            args = {"status": status, "summary": f"discovery-scripted: {why}"}
+            if structure is not None:
+                args["structure"] = structure
+            self.done.append("stop")
+            return Decision(why, [f"plan step stop ({status})"], "stop", args, "none")
+
+        def can_request(n: int = 1) -> bool:
+            return bool(f["catalog"]) and f["budget"]["experiments_left"] >= n
+
+        def data_block():
+            """rank -> request -> refit -> rescore, each once; ``None`` when the block is done or skipped."""
+            if "data" not in self.done:
+                if not can_request(2):
+                    return None
+                self.done.append("data")
+            for label, action, why in (("rank_a", "rank_discriminating", "which experiment informs the structures"),
+                                       ("request_a", "request_experiment", "more data before judging structures"),
+                                       ("fit_a", "optimize_parameters", "refit on the new train data"),
+                                       ("score_a", "score_hypotheses", "rescore the live structures")):
+                if label not in self.done:
+                    if label == "request_a":
+                        return dec(label, action, {"experiment": self.experiment(f, d)}, why)
+                    return dec(label, action, {}, why)
+            return None
+
+        if f["budget"]["steps_left"] <= 1:
+            return stop("inconclusive", "one step left before the plan finished")
+        for label, action, why in (("inspect", "inspect_data", "look at the data before fitting"),
+                                   ("fit0", "optimize_parameters", "calibrate the root structure"),
+                                   ("score0", "score_hypotheses", "evidence and adequacy of the root")):
+            if label not in self.done:
+                return dec(label, action, {}, why)
+        if self.branch is None:
+            if self._incumbent_status(d) != "scored":
+                step = data_block()
+                if step is not None:
+                    return step
+            self.branch = "adequate" if self._incumbent_adequate(d) else "discover"
+        if self.branch == "adequate":
+            return self.calibration._choose(f)
+        if "propose" not in self.done:
+            return dec("propose", "propose_model", {"k": self.k}, "the root failed adequacy: refine it")
+        if "score1" not in self.done:
+            return dec("score1", "score_hypotheses", {}, "score the refinements")
+        if "adopt" not in self.done:
+            if "data" in self.done and "score_a" not in self.done:  # finish a started block before choosing
+                step = data_block()
+                if step is not None:
+                    return step
+            child = self.best_child(d)
+            if child is None:  # nothing adoptable: the data-first block if it has not run, then look again
+                step = data_block()
+                return step if step is not None else stop("inconclusive", "no scored refinement to adopt")
+            self.adopted = child
+            return dec("adopt", "adopt", {"node_id": child}, "adopt the highest-belief scored refinement")
+        if not d["incumbent"]["adopted"]:
+            return stop("inconclusive", f"adopting {self.adopted} was refused")
+        incumbent = d["incumbent"]["id"]
+        if "fit1" not in self.done:
+            return dec("fit1", "optimize_parameters", {}, "calibrate the adopted structure")
+        if "rank_b" not in self.done and can_request():
+            return dec("rank_b", "rank_discriminating", {}, "find the experiment that separates the structures")
+        if "request_b" not in self.done and can_request():
+            return dec("request_b", "request_experiment", {"experiment": self.experiment(f, d)},
+                       "fresh data for the claim test")
+        if "test" not in self.done:
+            return dec("test", "test_claim", {"node_id": incumbent}, "test the adopted structure on fresh data")
+        if "fit2" not in self.done:
+            return dec("fit2", "optimize_parameters", {}, "refit on all train data after the claim test")
+        if "validate" not in self.done:
+            return dec("validate", "validate_predictions", {}, "the adopted structure predicts the validation split")
+        return stop("validated", "claim the adopted structure", structure=incumbent)
+
+    # --- reading the facts --------------------------------------------------
+    @staticmethod
+    def _incumbent_status(d: dict) -> str | None:
+        inc = d["incumbent"]["id"]
+        return next((n["status"] for n in d["nodes"] if n["id"] == inc), None)
+
+    @staticmethod
+    def _incumbent_adequate(d: dict) -> bool:
+        """The working structure's adequacy verdict; no verdict (scoring or adequacy failed) is not a pass."""
+        inc = d["incumbent"]["id"]
+        node = next((n for n in d["nodes"] if n["id"] == inc), None)
+        return bool(node is not None and node.get("adequacy_passed") is True)
+
+    @staticmethod
+    def best_child(d: dict) -> str | None:
+        """The live ``scored`` refinement with the highest belief (ties: lower chi2/N, then id).
+
+        Only ``scored`` nodes can be adopted (``types.TRANSITIONS``); inadequate and underdetermined
+        refinements are skipped rather than refused.
+        """
+        rows = [n for n in d["nodes"] if n.get("parent") is not None and n["status"] == "scored"]
+        if not rows:
+            return None
+
+        def key(n):
+            chi2 = n.get("chi2_per_n")
+            return (-float(n.get("belief") or 0.0), float("inf") if chi2 is None else float(chi2), n["id"])
+
+        return min(rows, key=key)["id"]
+
+    @staticmethod
+    def experiment(f: dict, d: dict) -> str:
+        """The designer's top candidate when it is still in the catalogue, else the first unused entry.
+
+        The catalogue in the facts carries no costs; with equal (absent) costs the cheapest unused entry
+        is the first one in catalogue order that no observation was named after.
+        """
+        catalog = list(f["catalog"])
+        for row in d.get("design") or []:
+            if row.get("candidate") in catalog:
+                return row["candidate"]
+        used = {o["experiment"] for o in f["measurements"]["observations"]}
+        unused = [c for c in catalog if c not in used]
+        return (unused or catalog)[0]
+
+
+def _discovery_scripted():
+    return DiscoveryScriptedPolicy()
+
+
 POLICIES: dict[str, Callable[..., object]] = {
     "reason": reason_policy,
     "scripted": _scripted,
     "fake-reasoner": _fake_reasoner,
+    "discovery-scripted": _discovery_scripted,
 }
 
 

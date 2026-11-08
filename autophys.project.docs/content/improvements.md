@@ -62,4 +62,7 @@ Found in the first real-data run, Onori M50T HPPC
 | 18 | `designer.compile_for` uses `dataclasses.replace(spec, observables=...)`, refused by `FormulaGrammar` (worked around in `_MeteredGrammar`); `Designer.rank` lacks the declared `observations=` kwarg | discovery lane E, 2026-11-08 | autophys | open |
 | 19 | compiled simulators have no per-simulation timeout; `add_state` refinements can take 24–100 s per fit | discovery lane E, 2026-11-08 | autophys | open |
 | 20 | data attached for a new measurement channel is not an output of the incumbent, so its fit fails; `approve(settings)` goes through `sim.experiment` | discovery lane E, 2026-11-08 | autophys | open |
+| 21 | supported claims reach e ≈ 1e304 (the finite cap) in the smoke pass; cap cumulative e lower (e.g. 1e30) or store log e so the record stays meaningful | smoke seed 0 v2, 2026-11-08 | autophys | open |
+| 22 | `add_state` child is inadequate (p=0) after the disagreement designer's `pulse` but scored (p=0.32) after `sine_fast`; inspect the lag fit's initial state / solver max_step and whether the designer should weigh adequacy risk | smoke seed 0 v2, 2026-11-08 | autophys | open |
+| 23 | `add_term` refinements sometimes fail to score (NaN in the fit) and are retired; bound the new parameter or guard the fit | smoke seed 0 v2, 2026-11-08 | autophys | open |
 ```

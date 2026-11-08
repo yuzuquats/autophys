@@ -559,9 +559,11 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
       no estimate or it lacks the structure's parameters.
     * the claimed structure: the graph node the outcome names, else the root (a validated run without a
       graph claims the model it was given); none when the outcome is ``inconclusive``.
-    * ``censored`` / ``proposals``: refused proposer outputs, and all proposer outputs (structures tried plus
-      refused), from the outcome's ``censored_proposals`` / ``structures_tried`` when it reports them, else
-      the export's ``rejected`` events and non-root nodes.
+    * ``censored`` / ``proposals``: refused proposer outputs, and all proposer outputs (accepted refinements
+      plus refused ones). Refused: the outcome's ``censored_proposals`` when it reports them, else the
+      export's ``rejected`` events. Accepted: the export's non-root nodes; without an export, the outcome's
+      ``structures_tried`` less its one root (the harness counts every graph node, the root included, and a
+      root is not a proposer output).
     """
     from .grammar import FormulaGrammar
 
@@ -599,8 +601,12 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
     proposed = [n for n in (export or {}).get("nodes", []) if n.get("parent_id") is not None]
     censored = _get(outcome, "censored_proposals")
     censored = len(rejected) if censored is None else int(censored)
-    tried = _get(outcome, "structures_tried")
-    proposals = (len(proposed) if tried is None else int(tried)) + censored
+    if export is not None:
+        accepted = len(proposed)
+    else:
+        tried = _get(outcome, "structures_tried")
+        accepted = 0 if tried is None else max(0, int(tried) - 1)
+    proposals = accepted + censored
     spent = dict(spent) if spent is not None else {
         "simulations": _get(outcome, "simulations", 0), "steps": _get(outcome, "steps", 0),
         "experiments": _get(outcome, "experiments", 0),

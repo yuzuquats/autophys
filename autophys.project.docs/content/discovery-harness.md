@@ -174,7 +174,7 @@ discovery actions as invalid decisions, since it has no harness (DH-4).
 | OQ-3 | DH-5/6/7 two confidences, e-process claims, alpha half/half | keep | wealth fractions stay tunable |
 | OQ-4 | E-1 separate discovery playbook | **changed: fold into the default** | update cassette, Rust golden, SFT manifests; one schema |
 | OQ-5 | F-1 study under `studies/` | keep | `git mv` when the Rust bench learns discovery cases |
-| OQ-6 | run the pre-registered study? | **scripted one-seed smoke pass authorized** (no reasoner, rwc-dev-01) | report recovery, abstention and wall time before any larger run |
+| OQ-6 | run the pre-registered study? | **scripted one-seed smoke pass authorized** (no reasoner, rwc-dev-01) | done 2026-11-08: see Smoke pass below; a larger run needs a new go |
 ```
 
 Routine rows in the lane tables (canonical-form details, SMC defaults, designer fallbacks, test `k`) were
@@ -318,6 +318,29 @@ What now passes on rwc-dev-01:
 - Full Python suite: 893 passed.
 
 The end-to-end fake-reasoner test and the bench environment are being built by lanes E and F.
+
+## Smoke pass, seed 0 (OQ-6, 2026-11-08)
+
+Scripted `discovery-scripted` policy, six cases × six arms, no reasoner. The first pass (v1) scored on the
+120 s short run alone and every discovery arm abstained; that was a driver defect and v1 is superseded.
+The rerun (v2, 36 runs, 0 errors, 894 s) ran against HEAD c792c129 plus the then-uncommitted lane
+edits; its source diff is saved beside the results. Evidence:
+`rwc-dev-01:~/workspace/fleet/evidence/autophys-discovery-20261108/smoke-seed0-v2/`.
+
+```review-table
+| Arm | RMSE mean | Abstain | Error | Recovery | False support | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| full (= linear_search = null_memory) | 0.160 | 4/6 | 0/3 | 2/2 | 0/3 | planted offset and null twin recovered; planted lag not adoptable after `pulse` |
+| null_claim | 0.160 | 5/6 | 0/3 | 1/1 | 0/3 | same fits; abstains on planted offset by rule 9, as designed |
+| random_designer | 1.382 | 2/6 | 0/3 | 3/3 | 0/3 | recovers planted lag via `sine_fast` (369 s run); validates the root on out-of-grammar (RMSE 0.90) |
+| bare (calibration only) | 0.369 | 3/6 | 1/3 | 1/2 | 0/3 | validates plain thermal on planted offset: the wrong claim the study measures |
+```
+
+Paired RMSE, full − bare: −0.208, bootstrap CI [−0.317, −0.102]. One seed proves the path, not the
+endpoint. Observations for the study proper: `linear_search` and `null_memory` cannot differ from `full`
+until a run expands more than once or recalls; `add_state` adequacy depends on which experiment the
+designer picks (improvements #22); `add_term` fits can hit NaN and are retired (#23); supported claims
+reached e ≈ 1e304, the finite cap (#21).
 
 ## Review log
 

@@ -2,8 +2,8 @@
 
 The thermal family of the discovery harness's pre-registered A/B study
 (`autophys.project.docs/content/discovery-harness.md`, "Pre-registered study
-protocol"). Nothing here has been run: by operator direction the build is code
-and unit tests only.
+protocol"). The study itself has not been run; only the scripted smoke passes
+below have, by operator authorisation.
 
 The model is told `thermal_rc` (`[system]` and `[discovery] root`). Each case's
 hidden truth is either in the grammar (grammar text, scored for structure
@@ -37,9 +37,9 @@ rows = [env.run(b.reference(c), arm, seed, policy="reason", reasoner_replay=None
 print(summarise(rows))
 ```
 
-Discovery arms other than `bare` need lane E's `DiscoveryConfig`
-(`autophys.discovery.config`) and investigation wiring; until then they raise
-`ToolError("discovery config not available yet")`.
+Every arm runs: `synthetic.apply_arm` turns an arm's configuration into a
+`DiscoveryConfig` (`autophys.discovery.config`) on the project, and `bare`
+leaves discovery disabled (the calibration action set).
 
 ## Why it is not under `examples/`
 
@@ -49,3 +49,28 @@ Discovery arms other than `bare` need lane E's `DiscoveryConfig`
 from plain `thermal_rc` and score a different study. It also changes the
 built-in example list a Rust test pins. Move it to `examples/` once the Rust
 reader honours per-case truths.
+
+## Smoke pass: `smoke.py`
+
+`python smoke.py EVIDENCE_DIR [SEED]` runs every case under every arm once with
+the `discovery-scripted` policy (`autophys.synthetic.DiscoveryScriptedPolicy`:
+no reasoner, CPU only) and writes `runs/`, `rows.jsonl`, `timing.csv`,
+`errors.jsonl` and `summary.json` into EVIDENCE_DIR, never into the checkout or
+the working directory. It checks the plumbing, not the harness's quality: the
+policy is a fixed plan, so the five discovery arms differ only where that plan
+reaches the seam an arm swaps.
+
+Seed 0, 2026-11-08, rwc-dev-01, operator-authorised (evidence under
+`~/workspace/fleet/evidence/autophys-discovery-20261108/`):
+
+* `smoke-seed0/` (first plan, superseded): 36 runs, 0 errors, 198 s. The plan
+  scored refinements on the 120 s `step_short` run alone, where `R` is not
+  identified and nothing was adoptable, so every discovery run abstained.
+* `smoke-seed0-v2/` (data first, k = 4): 36 runs, 0 errors, 894 s. `full`
+  recovers planted-offset and null-twin (2/2 validated in-grammar runs), abstains
+  on the other four, makes no wrong claim and supports nothing false; held-out
+  RMSE mean 0.160 against `bare`'s 0.369. `null_claim` is demoted by rule 9 on
+  planted-offset as designed. planted-lag is recovered only under
+  `random_designer` (its `sine_fast` request; after the disagreement designer's
+  `pulse`, the `add_state1` fit stays inadequate), in 369 s. `linear_search` and
+  `null_memory` equal `full`: one expansion and no recall never reach those seams.

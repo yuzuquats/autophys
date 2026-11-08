@@ -306,6 +306,25 @@ def test_score_grades_recovered_abstained_wrong_and_false_support(offset_case, s
     assert np.isnan(row.test_rmse)  # an estimate missing the structure's parameters is not scored
 
 
+@needs_study
+def test_proposals_exclude_the_root_and_count_each_output_once(offset_case, study):
+    """``structures_tried`` counts every graph node, the root included; the root is not a proposer output."""
+    truth, view, ev = offset_case
+    kw = dict(root_text=ROOT, root_simulator=view.simulator, arm="full")
+    root = _node(ROOT, "inadequate", parent=None)
+    children = [_node(truth.spec, "scored"), _node(study.case("planted-lag").discovery.spec, "scored")]
+    out = {"status": "inconclusive", "estimate": {"C": 500.0, "R": 2.0}, "structures_tried": 3,
+           "censored_proposals": 1}
+    export = {"nodes": [root, *children], "rejected": [{"reason": "x"}]}
+    row = score(out, ev, truth, export=export, **kw)
+    assert (row.censored, row.proposals) == (1, 3)  # two accepted refinements plus one refused, root excluded
+    row = score({**out, "structures_tried": 1, "censored_proposals": 0}, ev, truth,
+                export={"nodes": [root], "rejected": []}, **kw)
+    assert (row.censored, row.proposals) == (0, 0)  # nothing was proposed: the root alone is not a proposal
+    row = score(out, ev, truth, export=None, **kw)
+    assert (row.censored, row.proposals) == (1, 3)  # no export: structures_tried less the root
+
+
 def _row(arm, seed, rmse, abstained=False, false_support=False, case="c"):
     return EndpointRow(arm=arm, case=case, family="f", seed=seed, in_grammar=True, status="x", test_rmse=rmse,
                        recovered=None if abstained else True, abstained=abstained, wrong_claim=False,
