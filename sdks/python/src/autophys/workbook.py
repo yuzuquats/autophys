@@ -631,6 +631,14 @@ def hypothesis_shape(payload: dict) -> None:
     names a ``node_id``. Optional ids (``parent_id``, ``null_id``, ``previous``)
     may be absent or null. Numbers must be finite: the record holds facts a
     replay can recompute from, and canonical JSON would turn inf into null.
+
+    ``proposed`` carries ``production_cost`` (finite, >= 0): the summed cost of
+    the grammar productions that built the spec, which ``PosteriorMass``
+    subtracts from the log evidence. It is not recomputable from the spec text
+    alone, so a resume reads it from here (improvements #17, operator OQ-1).
+    It became required while schema 0 is experimental and no real records
+    exist, so there is no migration and no schema bump: a ``proposed`` event
+    without it is refused.
     """
     ev = _h_str(payload, "event")
     if ev not in HYPOTHESIS_EVENTS:
@@ -682,6 +690,8 @@ def hypothesis_shape(payload: dict) -> None:
         _h_str(payload, "proposer_id")
         _h_str(payload, "rationale", empty=True)
         _h_str(payload, "production", empty=True)
+        if _h_number(payload, "production_cost") < 0:
+            raise _invalid("payload.production_cost", "must be >= 0")
     elif ev == "registered":
         _h_opt_id(payload, "null_id")
         if not 0.0 <= _h_number(payload, "alpha_share") <= 1.0:

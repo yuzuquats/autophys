@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from dataclasses import replace
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from autophys.discovery import types as T
+from autophys.discovery.belief import PosteriorMass
 from autophys.discovery.graph import GraphView, MemoryGraph, RecordedGraph, node_id, verify_log
 from autophys.discovery.types import (Adequacy, Claim, DiscoveryError, Evidence, ModelSpec, ParamDecl,
                                       Proposal)
@@ -175,6 +177,7 @@ def test_rejections_and_export_are_json():
                                                        "reason": "unknown function exp2", "proposer_id": "reasoner"}]
     assert out["nodes"][0]["spec"] == {"text": "model a with 1 params", "canonical": "c-a", "name": "a",
                                        "param_names": ["k0"]}
+    assert out["nodes"][0]["production_cost"] == 0.0
     with pytest.raises(DiscoveryError, match="unknown node"):
         g.reject("nope", "h", "r", "p")
 
@@ -332,6 +335,79 @@ def test_resume_reparses_specs_with_a_grammar(store):
     stub = RecordedGraph.resume(store, inv).node(a).proposal.spec
     assert stub.param_names == ["k0"] and stub.text == spec("a").text and stub.states == ()
     assert RecordedGraph.resume(store, inv, grammar=Grammar()).node(a).proposal.spec == spec("a")
+
+
+COSTS = (0.1 + 0.2, 1.0 / 3.0, 2.75)  # not all exact binary fractions: a lossy round trip would show
+
+
+def _costed_graph(graph, costs=COSTS) -> list[str]:
+    """Root plus one batch of three children with production ``costs``, all scored on the same observations."""
+    root = graph.add(*prop(None, "root"))
+    kids = []
+    for name, cost in zip("bcd", costs):
+        p, canon = prop(root, name)
+        kids.append((replace(p, spec=replace(p.spec, production_cost=cost)), canon))
+    ids = graph.add_batch(kids)
+    for i, (nid, ll) in enumerate(zip([root, *ids], (-4.0, -3.1, -2.9, -3.3))):
+        graph.attach_evidence(nid, evidence(nid, ("x:1", "x:2"), ll=ll))
+    return ids
+
+
+def test_resume_restores_production_cost_and_the_beliefs_bit_for_bit(store):
+    """Improvements #17 (operator OQ-1): ``proposed`` carries ``production_cost``.
+
+    The live graph, a stub resume and a resume through a grammar whose parse
+    reads cost 0 must give ``PosteriorMass`` beliefs equal to the last bit.
+    """
+    class ZeroCostGrammar:  # re-parsing text cannot know the cost: every parse reads 0
+        name, version = "fake", "1"
+
+        def parse(self, text):
+            return spec(text.split()[1])
+
+        def canonical(self, s):
+            return "c-" + s.name
+
+    inv = pinned(store)
+    live = RecordedGraph(store, inv)
+    kids = _costed_graph(live)
+    want = PosteriorMass().update(live.snapshot())
+    costs = {n.id: n.proposal.spec.production_cost for n in live.nodes()}
+    assert [costs[k] for k in kids] == list(COSTS)
+    assert [r.payload["production_cost"] for r in store.records(inv, "hypothesis")
+            if r.payload["event"] == "proposed"] == [0.0, *COSTS]
+    for again in (RecordedGraph.resume(store, inv), RecordedGraph.resume(store, inv, grammar=ZeroCostGrammar())):
+        assert {n.id: n.proposal.spec.production_cost for n in again.nodes()} == costs
+        got = PosteriorMass().update(again.snapshot())
+        assert {k: b.mass.hex() for k, b in got.items()} == {k: b.mass.hex() for k, b in want.items()}
+    # the field matters: the same graph at zero cost believes something else
+    zero = MemoryGraph()
+    assert _costed_graph(zero, (0.0, 0.0, 0.0)) == kids
+    assert [PosteriorMass().update(zero.snapshot())[k].mass for k in kids] != [want[k].mass for k in kids]
+
+
+@pytest.mark.parametrize("cost", [-0.5, math.inf, math.nan])
+def test_an_invalid_production_cost_is_never_recorded(store, cost):
+    inv = pinned(store)
+    g = RecordedGraph(store, inv)
+    p, canon = prop(None, "a")
+    with pytest.raises(DiscoveryError, match="production_cost"):
+        g.add(replace(p, spec=replace(p.spec, production_cost=cost)), canon)
+    assert list(store.records(inv, "hypothesis")) == []
+
+
+def test_a_proposed_record_without_production_cost_is_refused(store):
+    inv = pinned(store)
+    g = MemoryGraph()
+    g.add(*prop(None, "a"))
+    payload = {"schema": 0, "event": "proposed", "node_id": g.root_ids()[0], "parent_id": None, "move": "structure",
+               "spec": {"text": "t", "canonical": "c-a", "name": "a", "param_names": []},
+               "sibling_set": [g.root_ids()[0]], "proposer_id": "grammar", "rationale": "", "production": "add_term"}
+    with pytest.raises(WorkbookError) as e:
+        store.append(inv, "hypothesis", payload)
+    assert (e.value.error, e.value.path) == ("invalid", "payload.production_cost")
+    with pytest.raises(DiscoveryError, match="production_cost"):
+        MemoryGraph().apply(payload)
 
 
 # --------------------------------------------------------------------------

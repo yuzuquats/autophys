@@ -201,27 +201,6 @@ class DiscoveryHarness:
                 tested.add(key)
         if self.root_id not in {n.id for n in self.graph.nodes()}:
             raise DiscoveryError("the recorded hypothesis graph has no node for this project's root structure")
-        self._restore_production_costs()
-
-    def _restore_production_costs(self) -> None:
-        """Work around a replay gap: the ``proposed`` record does not carry ``production_cost``.
-
-        A resumed graph re-parses each spec from its text, so every cost reads 0
-        and the belief (which subtracts the cost) differs from the live run.
-        Grammar productions accumulate ``PRODUCTION_COSTS`` along the path
-        (``FormulaGrammar.refinements``); other proposers' specs are parsed text (cost 0).
-        """
-        from .grammar import PRODUCTION_COSTS
-
-        cost: dict[str, float] = {}
-        for node in self.graph._view._nodes.values():  # recorded order: parents first
-            prop = node.proposal
-            want = 0.0
-            if prop.production in PRODUCTION_COSTS and prop.parent_id in cost:
-                want = cost[prop.parent_id] + PRODUCTION_COSTS[prop.production]
-            cost[node.id] = want
-            if prop.spec.production_cost != want:
-                node.proposal = dataclasses.replace(prop, spec=dataclasses.replace(prop.spec, production_cost=want))
 
     def record_diagnostic(self, name: str, value: dict) -> None:
         self.graph.record_diagnostic(name, self.dataset.version, value)

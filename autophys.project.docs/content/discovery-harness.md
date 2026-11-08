@@ -277,7 +277,7 @@ Lane D, policies (`designer.py`, `objective.py`, `memory.py`, `search.py`, `poli
 | E-5 | Openness costs 1 per new structure and caps `k`; a spent meter ends the run `budget_exhausted`. | Admission and a smaller `limits.openness` disagreed otherwise, adding children before the debit failed. | Change `budget_limits`. |
 | E-6 | Resume reproduces `facts()["discovery"]`, model, budget and measurements, not the whole facts dict. | Existing resume does not restore validation or ranking either. | Extend `_replay`. |
 | E-7 | `propose_measurement` records a normal proposal with `experiment: "measurement:<channel>"`, so approve/attach_data work unchanged. | Reuses the existing human-approval flow. | A dedicated proposal event. |
-| E-8 | Production costs are recomputed on resume from `PRODUCTION_COSTS` along the path (`_restore_production_costs`). | The `proposed` record carries no `production_cost`; without it resumed beliefs differ from the live run. | Add the field to the record (graph.py/workbook) and drop the workaround. |
+| E-8 | ~~Production costs recomputed on resume~~ Superseded (OQ-1 follow-up, lane J): `proposed.production_cost` is a required finite field in both SDKs and the shared vectors; resumed beliefs equal live ones bit for bit; the workaround is deleted. | Resume must reproduce the live run. | None needed. |
 | E-9 | Tests use `k=3`; `add_state` fits can run 24–100 s (stiff) and there is no per-simulation timeout. | 60 s per test file. | Add a simulation timeout to the compiled simulator. |
 | E-10 | `escalate` records the tier and fired triggers in the step; no reasoner swap exists. | The policy object is single-tier today. | Two-tier `ReasonLanePolicy`. |
 ```

@@ -261,6 +261,11 @@ pub fn shape(p: &Obj) -> Result<()> {
             h_str(p, "proposer_id", "payload", false)?;
             h_str(p, "rationale", "payload", true)?;
             h_str(p, "production", "payload", true)?;
+            // Required in schema 0 without a migration (experimental, no real
+            // records): the belief subtracts it and a resume cannot recompute it.
+            if h_number(p, "production_cost", "payload")? < 0.0 {
+                return Err(Error::invalid("payload.production_cost", "must be >= 0"));
+            }
         }
         "registered" => {
             h_opt_id(p, "null_id")?;

@@ -112,7 +112,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 1.5
    },
    "error": null
   },
@@ -137,7 +138,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -157,7 +159,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -185,7 +188,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -213,7 +217,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -241,7 +246,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -270,7 +276,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -299,7 +306,8 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -326,7 +334,8 @@
      "999c2d52dd845a30a22bae4907e74d95"
     ],
     "proposer_id": "g",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
@@ -354,12 +363,189 @@
     ],
     "proposer_id": "g",
     "rationale": "",
-    "production": "add_term"
+    "production": "add_term",
+    "production_cost": 0.0
    },
    "error": {
     "code": "invalid",
     "path": "payload.parent_id"
    }
+  },
+  {
+   "name": "proposed production_cost missing",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "proposed production_cost negative",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term",
+    "production_cost": -0.25
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "proposed production_cost non-finite (inf is null in canonical JSON)",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term",
+    "production_cost": null
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "proposed production_cost string",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term",
+    "production_cost": "1.5"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "proposed production_cost bool",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term",
+    "production_cost": true
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "proposed production_cost zero integer",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term",
+    "production_cost": 0
+   },
+   "error": null
   },
   {
    "name": "rejected ok",
@@ -1034,7 +1220,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1102,7 +1289,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1124,7 +1312,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1231,7 +1420,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1252,7 +1442,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     }
    ],
    "error": {
@@ -1282,7 +1473,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1303,7 +1495,8 @@
      ],
      "proposer_id": "other",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     }
    ],
    "error": {
@@ -1333,7 +1526,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     }
    ],
    "error": {
@@ -1363,7 +1557,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     }
    ],
    "error": {
@@ -1393,7 +1588,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1432,7 +1628,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1470,7 +1667,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1536,7 +1734,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1558,7 +1757,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1601,7 +1801,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1623,7 +1824,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1673,7 +1875,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1704,7 +1907,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1755,7 +1959,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1777,7 +1982,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1833,7 +2039,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1864,7 +2071,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1885,7 +2093,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1935,7 +2144,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -1957,7 +2167,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2029,7 +2240,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2051,7 +2263,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2114,7 +2327,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2174,7 +2388,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2212,7 +2427,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2288,7 +2504,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2309,7 +2526,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2404,7 +2622,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2463,7 +2682,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2523,7 +2743,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2545,7 +2766,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2589,7 +2811,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2648,7 +2871,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2685,7 +2909,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2722,7 +2947,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2797,7 +3023,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2819,7 +3046,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -2906,7 +3134,7 @@
    "error": null
   },
   {
-   "name": "a shared exposure on another node blocks a claim",
+   "name": "proposed without production_cost fails the fold",
    "sequence": [
     {
      "schema": 0,
@@ -2931,6 +3159,52 @@
     },
     {
      "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "fit",
+     "observation_ids": [
+      "x1"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x1"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {
+      "k": 0.5
+     },
+     "bounds": {
+      "k": [
+       0.1,
+       1
+      ]
+     },
+     "previous": null
+    },
+    {
+     "schema": 0,
      "event": "proposed",
      "node_id": "0427c411078239ed98b13754d79aec10",
      "parent_id": "999c2d52dd845a30a22bae4907e74d95",
@@ -2949,7 +3223,165 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cC",
+      "canonical": "cC",
+      "name": "cC",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "purpose": "facts",
+     "observation_ids": [
+      "x2"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x4"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x3"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "status": "supported",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "retired",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "reason": "budget"
+    },
+    {
+     "schema": 0,
+     "event": "rejected",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "raw_hash": "h",
+     "reason": "parse",
+     "proposer_id": "r"
+    }
+   ],
+   "error": {
+    "code": "invalid",
+    "path": "payload.production_cost"
+   }
+  },
+  {
+   "name": "a shared exposure on another node blocks a claim",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
     },
     {
      "schema": 0,
@@ -3016,7 +3448,8 @@
      ],
      "proposer_id": "g",
      "rationale": "",
-     "production": "add_term"
+     "production": "add_term",
+     "production_cost": 0.0
     }
    ],
    "error": null

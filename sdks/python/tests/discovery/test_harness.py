@@ -8,6 +8,7 @@ import pytest
 from autophys.agent import Decision, Investigation, ScriptedPolicy, ToolError
 from autophys.data import Dataset
 from autophys.discovery.config import DiscoveryConfig
+from autophys.discovery.grammar import PRODUCTION_COSTS
 from autophys.discovery.harness import Refused
 from autophys.models import thermal_rc
 from autophys.project import Budgets, Project
@@ -92,6 +93,11 @@ def test_rules_in_order_score_propose_register_adopt_and_guard(store):
     assert any("never tested" in r for r in reasons) and any("not supported" in r for r in reasons)
     assert not any("not the adopted" in r for r in reasons)
     assert any("not the adopted" in r for r in h.stop_reasons(h.root_id, True))
+    # improvements #17: the proposed record carries each child's production cost, and a resume reads it back
+    costs = {n.id: n.proposal.spec.production_cost for n in h.graph.nodes()}
+    assert {k["id"]: costs[k["id"]] for k in kids} == {k["id"]: PRODUCTION_COSTS[k["production"]] for k in kids}
+    again = Investigation.resume(inv.project, store, inv.id, policy=ScriptedPolicy()).discovery
+    assert {n.id: n.proposal.spec.production_cost for n in again.graph.nodes()} == costs
 
 
 def test_fixed_openness_zero_refuses_structure_moves(store):

@@ -16,6 +16,14 @@ Every payload has ``schema: 0`` and ``event``. Node events name a ``node_id``. `
 of each event. A ``verdict`` event (status, reason, ``inputs_hash``) persists
 why the harness judged a node: the hash covers the evidence, adequacy and
 claims the verdict rests on and is recomputed on replay.
+
+A ``proposed`` event carries the spec's ``production_cost`` (finite, >= 0).
+The spec text does not determine it (it is the summed cost of the grammar
+productions along the path), and ``PosteriorMass`` subtracts it from the log
+evidence, so the fold restores it onto the replayed spec and a resumed graph
+believes exactly what the live one did (improvements #17). The field became
+required in schema 0 without a migration: the schema is experimental and no
+real records exist.
 """
 
 from __future__ import annotations
@@ -161,7 +169,8 @@ class _Mutations:
                 "proposed", nid, parent_id=p.parent_id, move=p.move,
                 spec={"text": p.spec.text, "canonical": canon, "name": p.spec.name,
                       "param_names": list(p.spec.param_names)},
-                sibling_set=sibs, proposer_id=p.proposer_id, rationale=p.rationale, production=p.production))
+                sibling_set=sibs, proposer_id=p.proposer_id, rationale=p.rationale, production=p.production,
+                production_cost=float(p.spec.production_cost)))
         if register is not None:
             payloads.extend(_event("registered", nid, null_id=p.parent_id,
                                    alpha_share=register(nid, p.parent_id, len(fresh)))
@@ -351,6 +360,9 @@ class MemoryGraph(_Mutations):
         nid = p["node_id"]
         if ev == "proposed":
             spec = self._resolve(p["spec"])
+            cost = float(p["production_cost"])
+            if spec.production_cost != cost:  # a re-parsed or stub spec reads 0; the record is authoritative
+                spec = replace(spec, production_cost=cost)
             proposal = Proposal(parent_id=p.get("parent_id"), move=p["move"], spec=spec, rationale=p["rationale"],
                                 proposer_id=p["proposer_id"], production=p["production"])
             self._nodes[nid] = Node(id=nid, proposal=proposal, canonical=p["spec"]["canonical"],
@@ -480,7 +492,8 @@ class MemoryGraph(_Mutations):
             p = n.proposal
             nodes.append({
                 "id": n.id, "parent_id": p.parent_id, "move": p.move, "proposer_id": p.proposer_id,
-                "rationale": p.rationale, "production": p.production, "spec": self._spec_json[n.id],
+                "rationale": p.rationale, "production": p.production,
+                "production_cost": p.spec.production_cost, "spec": self._spec_json[n.id],
                 "sibling_set": list(n.sibling_set), "status": n.status, "registered": n.id in self._fold.null,
                 "null_id": n.null_id, "alpha_share": n.alpha_share,
                 "evidence": (None if n.evidence is None
