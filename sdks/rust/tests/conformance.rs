@@ -299,6 +299,15 @@ fn two_investigations(wb: &Workbook) {
         .unwrap();
 }
 
+/// sha256 of the default system prompt (contract, all sixteen actions and the
+/// default playbook). Python pins the same value in
+/// `sdks/python/tests/discovery/test_config.py`; a change re-keys
+/// `reasoner/spark-oscillator.jsonl`.
+const PROMPT_SHA256: &str = "af96fdfa511021a7a2477072c7fdb1072acf6ae79e94d9eb0d3b390c8d22a595";
+/// The prompt `python/reason-replayed.ap-workbook` was recorded under.
+const HISTORICAL_PROMPT_SHA256: &str =
+    "09efc2870fb45534b39ccf17039f027a18e4ba28c395459dbd0e81623dc91802";
+
 /// Replays the seed-0 Python prompts against the shared fake cassette. No
 /// provider or numerical fitter participates in this record-format case.
 fn reason_replayed(wb: &Workbook) {
@@ -315,9 +324,17 @@ fn reason_replayed(wb: &Workbook) {
         open_copy(&conformance().join("python/reason-replayed.ap-workbook"));
     let source = python.records_after(0, i64::MAX).unwrap();
     let head = &source[0].record.payload;
+    // The golden is a fixed historical request corpus recorded under the
+    // calibration-only prompt. The 2026-11-08 fold of discovery into the one
+    // prompt and schema (OQ-4) re-keyed the shared cassette mechanically from
+    // these evidence texts; the head keeps the prompt it was recorded with.
+    assert_eq!(
+        head["system_prompt_sha256"].as_str().unwrap(),
+        HISTORICAL_PROMPT_SHA256
+    );
     assert_eq!(
         autophys::sha256_hex([system_prompt().as_bytes()]),
-        head["system_prompt_sha256"].as_str().unwrap()
+        PROMPT_SHA256
     );
     let spec = ModelSpec::new("policy", "meta", autophys::reasoner::MUSE_SPARK).unwrap();
     let mut replay = reasoner_for(

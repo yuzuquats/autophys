@@ -91,13 +91,12 @@ ACTIONS: dict[str, dict] = {
     "escalate": {"doc": "ask for the supervisor tier; the escalation policy decides from measured triggers", "args": {"reason": "string, required"}},
 }
 
-#: The calibration actions, in prompt order. Without discovery the prompt, the schema and the
-#: replayed corpora are exactly these (``tests/conformance/reasoner`` pins them byte for byte).
-BASE_ACTIONS: tuple[str, ...] = ("inspect_data", "optimize_parameters", "analyze_sensitivity", "rank_experiments",
-                                 "request_experiment", "compare_models", "validate_predictions", "stop")
-DISCOVERY_ACTIONS: tuple[str, ...] = tuple(a for a in ACTIONS if a not in BASE_ACTIONS)
-#: Arguments that exist only with discovery enabled (hidden from the calibration prompt).
-DISCOVERY_ARGS: dict[str, tuple[str, ...]] = {"stop": ("structure",)}
+#: The actions that need a discovery configuration. One prompt, one schema and one playbook list
+#: every action (operator decision OQ-4, 2026-11-08); a project without discovery refuses these
+#: with a tool error, which the reasoner sees as ERROR in its next diagnostics.
+DISCOVERY_ACTIONS: tuple[str, ...] = ("propose_model", "score_hypotheses", "test_claim", "rank_discriminating",
+                                      "adopt", "propose_measurement", "recall", "escalate")
+assert set(DISCOVERY_ACTIONS) <= set(ACTIONS)
 
 
 def _decision_schema(actions) -> dict:
@@ -115,8 +114,7 @@ def _decision_schema(actions) -> dict:
     }
 
 
-DECISION_SCHEMA = _decision_schema(BASE_ACTIONS)
-DISCOVERY_DECISION_SCHEMA = _decision_schema(ACTIONS)
+DECISION_SCHEMA = _decision_schema(ACTIONS)
 _IDENT = re.compile(r"[A-Za-z][A-Za-z0-9_]*\Z")
 
 
@@ -334,7 +332,7 @@ class Investigation:
         self._discovery_cfg = cfg if cfg is not None and cfg.enabled else None
         self.discovery = None  # the DiscoveryHarness, built once the investigation id exists
         self._reasoner = reasoner
-        self.policy = policy or policy_from_config(project.policy, reasoner, discovery=self._discovery_cfg is not None)
+        self.policy = policy or policy_from_config(project.policy, reasoner)
         self.budgets = project.budgets
         self.store = store if store is not None else MemoryStore()
         self.rule = project.stop.rule
@@ -1648,19 +1646,14 @@ Actions:
 SYSTEM_PROMPT = CONTRACT
 
 
-def system_prompt(playbook=None, *, discovery: bool = False) -> str:
-    """The contract, the action list and the playbook. Without ``discovery`` the action list is the
-    calibration set (byte-identical to the historical prompt); with it, every action and argument."""
+def system_prompt(playbook=None) -> str:
+    """The contract, every action with its arguments, and the playbook. The same for every project:
+    discovery actions are listed even when the project refuses them (Rust ``agent/system-prompt.txt``
+    holds the same bytes up to ``Strategy:``)."""
     playbook = playbook if isinstance(playbook, Playbook) else load_playbook(playbook or "default")
-    names = list(ACTIONS) if discovery else list(BASE_ACTIONS)
-
-    def args(name: str) -> dict:
-        hidden = () if discovery else DISCOVERY_ARGS.get(name, ())
-        return {a: d for a, d in ACTIONS[name]["args"].items() if a not in hidden}
-
     return CONTRACT + "\n".join(
-        f"- {k}: {ACTIONS[k]['doc']}; arguments: " + (", ".join(f"{a} ({d})" for a, d in args(k).items()) or "none")
-        for k in names) + "\n\nStrategy:\n" + playbook.text
+        f"- {k}: {v['doc']}; arguments: " + (", ".join(f"{a} ({d})" for a, d in v["args"].items()) or "none")
+        for k, v in ACTIONS.items()) + "\n\nStrategy:\n" + playbook.text
 
 
 class ReasonLanePolicy:
@@ -1668,20 +1661,18 @@ class ReasonLanePolicy:
 
     name = "reason-lane"
 
-    def __init__(self, reasoner: Reasoner, *, playbook=None, model_spec=None, effort: str | None = "low", max_tokens: int = 2400,
-                 discovery: bool = False) -> None:
+    def __init__(self, reasoner: Reasoner, *, playbook=None, model_spec=None, effort: str | None = "low",
+                 max_tokens: int = 2400) -> None:
         self.reasoner = reasoner
-        self.discovery = discovery
-        self.schema = DISCOVERY_DECISION_SCHEMA if discovery else DECISION_SCHEMA
+        self.schema = DECISION_SCHEMA
         self.model_spec = model_spec
         from .reasoner import images_enabled
         self.images_enabled = images_enabled(model_spec) and getattr(reasoner, "route", None) != "lane"
         self.plot_images, self.plot_refs = [], []
-        default = "discovery" if discovery else "default"
-        self.playbook = playbook if isinstance(playbook, Playbook) else load_playbook(playbook or default)
+        self.playbook = playbook if isinstance(playbook, Playbook) else load_playbook(playbook or "default")
         self.effort = model_spec.effort if model_spec is not None else effort
         self.max_tokens = model_spec.max_tokens if model_spec is not None else max_tokens
-        self._system = system_prompt(self.playbook, discovery=discovery)
+        self._system = system_prompt(self.playbook)
 
     def meta(self) -> dict:
         meta = {"system_prompt_sha256": hashlib.sha256(self._system.encode()).hexdigest(),

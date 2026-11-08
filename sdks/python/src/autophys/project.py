@@ -239,15 +239,14 @@ class Project:
         return Investigation(self, dataset, runner, **kw)
 
 
-def policy_from_config(cfg: PolicyConfig, reasoner=None, *, discovery: bool = False):
-    """The configured policy. ``discovery`` gives a reason-lane policy the discovery actions and playbook."""
+def policy_from_config(cfg: PolicyConfig, reasoner=None):
     from .agent import ReasonLanePolicy, ScriptedPolicy
 
     if cfg.kind == "scripted":
         return ScriptedPolicy()
     if reasoner is None:
         raise ValueError("a reason-lane policy needs a reasoner (HttpReasoner or FakeReasoner)")
-    return ReasonLanePolicy(reasoner, effort=cfg.effort, max_tokens=cfg.max_tokens, discovery=discovery)
+    return ReasonLanePolicy(reasoner, effort=cfg.effort, max_tokens=cfg.max_tokens)
 
 
 def load_project(ref: str) -> Project:

@@ -139,28 +139,46 @@ gains `structure`, `structures_tried`, `alpha_spent` and `censored_proposals`,
 present only when discovery is enabled.
 
 Without `Project.discovery` the new actions answer `discovery is not enabled for
-this project`, and the reasoner sees exactly the calibration prompt and decision
-schema it saw before (the historical cassette, the Rust golden and the SFT
-manifests pin them, sha256 `09efc287…`). With discovery the policy uses
-`DISCOVERY_DECISION_SCHEMA`, lists every action and argument, and loads the
-bundled `discovery` playbook (the default text plus a Discovery section with a
-grammar example).
+this project` and `stop.structure` is demoted. Since the operator's fold decision
+(OQ-4, 2026-11-08) there is one playbook, one 16-action table and one decision
+schema for every project: prompt sha256 `af96fdfa…`, default playbook version 2
+sha256 `37426cf8…`. The historical cassette was re-keyed mechanically to the new
+prompt with its replies unchanged; the frozen `reason-replayed` goldens and the SFT
+dataset manifest still record the prompt they were made under (`09efc287…`) and are
+pinned as historical. Rust sends the identical prompt and schema but refuses the
+discovery actions as invalid decisions, since it has no harness (DH-4).
 
 ## Decisions
 
 ```review-table
 | Id | Decision | Who | State |
 | -- | -------- | --- | ----- |
-| DH-1 | hypothesis graph persisted as immutable `hypothesis` events in the shared store; status/belief are projections; schema experimental | agent, pending operator review | planned |
-| DH-2 | model structures only through the formula grammar with typed parameters, units and canonical hashes; no arbitrary code from a reasoner | agent, pending operator review | planned |
+| DH-1 | hypothesis graph persisted as immutable `hypothesis` events in the shared store; status/belief are projections; schema experimental | operator confirmed 2026-11-08 (OQ-1): keep; add `production_cost` to the record before any real run | implemented 64c4e751 |
+| DH-2 | model structures only through the formula grammar with typed parameters, units and canonical hashes; no arbitrary code from a reasoner | operator confirmed 2026-11-08 (OQ-2): grammar only; widen the grammar when the censorship rate demands | implemented ca6359df |
 | DH-3 | GLM-5.3 and Muse Wonder review this design (operator goal text 2026-11-08; a scoped exception to the 2026-11-03 "Muse is not a reviewer" ruling, for this design review only) | operator | done |
-| DH-4 | Python first; Rust accepts the record kind and lists the actions only | agent, pending operator review | planned |
-| DH-5 | two confidences: `Belief` for steering, `Claim` (e-process on fresh data vs a registered null, alpha wealth split across branches) for support | agent, from review R1/R2 | planned |
-| DH-6 | all data access through an `ExposureLedger`; claims use fresh data only | agent, from review R3 | planned |
-| DH-7 | e-value construction: plug-in prequential likelihood ratio vs the parent-null, siblings averaged, alpha invested parent→child; support = null rejected and no rival with e > 1 | agent, from review G3 | planned |
-| DH-8 | grammar closure gate over the three bundled models before scoring is allowed | agent, from review G5 | planned |
-| DH-9 | `adopt` is a recorded incumbent handoff; the stop guard requires the incumbent | agent, from review G6 | planned |
+| DH-4 | Python first; Rust accepts the record kind and lists the actions only | operator confirmed 2026-11-08 (OQ-1) | implemented 64c4e751, 0b2146db |
+| DH-5 | two confidences: `Belief` for steering, `Claim` (e-process on fresh data vs a registered null, alpha wealth split across branches) for support | agent, from review R1/R2; operator confirmed 2026-11-08 (OQ-3) with the half/half wealth fractions (C-1) kept tunable | implemented 1505eeed |
+| DH-6 | all data access through an `ExposureLedger`; claims use fresh data only | agent, from review R3; operator confirmed 2026-11-08 (OQ-3) | implemented 64c4e751, 0b2146db |
+| DH-7 | e-value construction: plug-in prequential likelihood ratio vs the parent-null, siblings averaged, alpha invested parent→child; support = null rejected and no rival with e > 1 | agent, from review G3; operator confirmed 2026-11-08 (OQ-3); implemented approximation: no live rival with a larger cumulative e (C-3) | implemented 1505eeed |
+| DH-8 | grammar closure gate over the three bundled models before scoring is allowed | agent, from review G5 | implemented ca6359df (rtol 1e-6) |
+| DH-9 | `adopt` is a recorded incumbent handoff; the stop guard requires the incumbent | agent, from review G6 | implemented 64c4e751, 0b2146db |
 ```
+
+## Operator review, 2026-11-08 (`/open-questions`)
+
+```review-table
+| Id | Question | Answer | Follow-up |
+| --- | --- | --- | --- |
+| OQ-1 | DH-1/DH-4 shared-store records, Python first | keep | record `production_cost` (improvements #17) before any real run |
+| OQ-2 | DH-2 grammar-only structures | keep | widen the grammar when the measured censorship rate says so |
+| OQ-3 | DH-5/6/7 two confidences, e-process claims, alpha half/half | keep | wealth fractions stay tunable |
+| OQ-4 | E-1 separate discovery playbook | **changed: fold into the default** | update cassette, Rust golden, SFT manifests; one schema |
+| OQ-5 | F-1 study under `studies/` | keep | `git mv` when the Rust bench learns discovery cases |
+| OQ-6 | run the pre-registered study? | **scripted one-seed smoke pass authorized** (no reasoner, rwc-dev-01) | report recovery, abstention and wall time before any larger run |
+```
+
+Routine rows in the lane tables (canonical-form details, SMC defaults, designer fallbacks, test `k`) were
+not walked; they remain agent-chosen and open to review on request.
 
 ## What is not built now
 
@@ -252,7 +270,7 @@ Lane D, policies (`designer.py`, `objective.py`, `memory.py`, `search.py`, `poli
 ```review-table
 | Id | Choice | Why | Reversal |
 | --- | --- | --- | --- |
-| E-1 | The default playbook, base prompt and `DECISION_SCHEMA` are byte-identical; a separate `discovery` playbook and `DISCOVERY_DECISION_SCHEMA` carry the new actions. | The default text is pinned by the historical cassette, Rust's embedded copy and the SFT manifests (sha 09efc287…). | Merge the section into the default and re-record cassette and goldens. |
+| E-1 | ~~Separate `discovery` playbook and schema~~ **Operator changed 2026-11-08 (OQ-4): fold discovery into the default playbook and schema**; the cassette, Rust golden and SFT manifests are updated with it. | One vocabulary for every reasoner; the operator accepted the re-pinning cost. | Restore the separate playbook from 0b2146db. |
 | E-2 | The root is not adopted at construction; the working model is the root until an explicit `adopt`. | The fold forbids proposed→adopted; rule 9 still requires adoption. | Adopt the root in `build`. |
 | E-3 | Working-model keys are `incumbent:<id[:12]>`. | Keeps fit staleness correct across adopts. | Rename in `_discovery_root_variant`. |
 | E-4 | Claims use train-split observations only; fresh = unseen by the node and unused by its null's fit; reading facts is not exposure. | Facts are summaries (rule 3 applies to data, not digests). | Record a `facts` exposure purpose. |
@@ -275,7 +293,7 @@ data for a new measurement channel breaks incumbent fits; Rust embeds only the d
 ```review-table
 | Id | Choice | Why | Reversal |
 | --- | --- | --- | --- |
-| F-1 | The study example lives in `studies/`, not `examples/`. | `build.rs` embeds every file under `examples/` as a built-in and a Rust test lists the built-ins exactly; the Rust bench also ignores per-case truths and would generate plain thermal_rc data. | `git mv` plus the Rust test list and reader. |
+| F-1 | The study example lives in `studies/`, not `examples/` (operator confirmed 2026-11-08, OQ-5). | `build.rs` embeds every file under `examples/` as a built-in and a Rust test lists the built-ins exactly; the Rust bench also ignores per-case truths and would generate plain thermal_rc data. | `git mv` plus the Rust test list and reader. |
 | F-2 | Per-case hidden truths sit in `[case.NAME.discovery.truth]` (`spec` grammar text or `project = "truths:attr"`), not `[system]`. | `[system]` is what the model is told and is shared by every case; both SDK readers require `[truth]` to be numeric. | Move the subtable once the readers accept it. |
 | F-3 | `expected_structure` accepts `truth` besides `root`, `none` and grammar text. | Avoids duplicating the truth spec. | Drop the alias. |
 | F-4 | Six cases: two extra out-of-grammar truths (`quantized-offset`, `transport-delay`) so every family has one. | The protocol requires an out-of-grammar case per family. | Edit `cases.toml`. |

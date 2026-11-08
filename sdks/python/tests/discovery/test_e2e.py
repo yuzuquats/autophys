@@ -90,7 +90,7 @@ class Script:
 
 
 def policy() -> ReasonLanePolicy:
-    return ReasonLanePolicy(FakeReasoner(Script()), discovery=True)
+    return ReasonLanePolicy(FakeReasoner(Script()))
 
 
 def actions(store, inv) -> list[str]:
@@ -178,8 +178,8 @@ def test_measurement_proposal_returns_awaiting_data(store):
     replies = iter([decision("propose_measurement", {
         "channel": "Tcase", "expression": "0.5*T", "unit": "degC", "description": "case thermocouple",
         "settings": {"kind": "step", "power": 10.0, "duration": 600.0, "rate": 0.2}})])
-    inv = Investigation(project, ds, runner, policy=ReasonLanePolicy(FakeReasoner(lambda m: next(replies)),
-                                                                     discovery=True), store=store)
+    inv = Investigation(project, ds, runner, policy=ReasonLanePolicy(FakeReasoner(lambda m: next(replies))),
+                        store=store)
     out = inv.run()
     assert out.status == "awaiting_data" and inv.pending_experiment == "measurement:Tcase"
     assert store.proposal_status(out.investigation, inv.pending)["status"] == "proposed"

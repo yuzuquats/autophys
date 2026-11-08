@@ -103,24 +103,25 @@ def test_rust_actions_json_mirrors_python_actions():
     assert json.loads(path.read_text()) == ACTIONS
 
 
-def test_calibration_prompt_and_schema_are_unchanged_and_discovery_extends_them():
+def test_one_prompt_schema_and_playbook_list_every_action():
     import hashlib
+    from pathlib import Path
 
-    from autophys.agent import (BASE_ACTIONS, DECISION_SCHEMA, DISCOVERY_ACTIONS, DISCOVERY_DECISION_SCHEMA,
-                                ReasonLanePolicy, system_prompt)
+    from autophys.agent import (ACTIONS, DECISION_SCHEMA, DISCOVERY_ACTIONS, ReasonLanePolicy, system_prompt)
     from autophys.reasoner import FakeReasoner
 
-    base = system_prompt()
-    # pinned by the historical cassette, the Rust golden and the SFT manifests
-    assert hashlib.sha256(base.encode()).hexdigest() == \
-        "09efc2870fb45534b39ccf17039f027a18e4ba28c395459dbd0e81623dc91802"
-    assert DECISION_SCHEMA["properties"]["action"]["enum"] == list(BASE_ACTIONS)
-    assert all(f"- {a}:" not in base for a in DISCOVERY_ACTIONS) and "structure (" not in base
-    disc = ReasonLanePolicy(FakeReasoner(lambda m: {}), discovery=True)
-    assert disc.schema is DISCOVERY_DECISION_SCHEMA and disc.playbook.name == "discovery"
-    assert all(f"- {a}:" in disc._system for a in DISCOVERY_ACTIONS) and "## Discovery" in disc._system
-    plain = ReasonLanePolicy(FakeReasoner(lambda m: {}))
-    assert plain._system == base and plain.schema is DECISION_SCHEMA
+    prompt = system_prompt()
+    # Pinned also by Rust tests/conformance.rs (PROMPT_SHA256); the shared cassette
+    # tests/conformance/reasoner/spark-oscillator.jsonl is keyed by it (OQ-4, 2026-11-08).
+    assert hashlib.sha256(prompt.encode()).hexdigest() == \
+        "af96fdfa511021a7a2477072c7fdb1072acf6ae79e94d9eb0d3b390c8d22a595"
+    assert DECISION_SCHEMA["properties"]["action"]["enum"] == list(ACTIONS) and len(ACTIONS) == 16
+    assert all(f"- {a}:" in prompt for a in ACTIONS) and "structure (" in prompt and "## Discovery" in prompt
+    assert set(DISCOVERY_ACTIONS) < set(ACTIONS)
+    policy = ReasonLanePolicy(FakeReasoner(lambda m: {}))
+    assert policy._system == prompt and policy.schema is DECISION_SCHEMA and policy.playbook.name == "default"
+    rust = Path(__file__).resolve().parents[3] / "rust" / "src" / "agent" / "system-prompt.txt"
+    assert prompt.split("\n\nStrategy:\n")[0] == rust.read_text()
 
 
 @pytest.mark.parametrize("action, args, message", [

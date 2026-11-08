@@ -2,6 +2,7 @@ use super::*;
 use crate::playbook::{Playbook, load_playbook};
 use crate::reasoner::{ModelSpec, ReasonOptions, Reasoner, parse_json_content};
 use crate::usage::{normalize_usage, price_for};
+/// The calibration actions this SDK dispatches, in prompt order.
 pub const ACTIONS: [&str; 8] = [
     "inspect_data",
     "optimize_parameters",
@@ -12,6 +13,21 @@ pub const ACTIONS: [&str; 8] = [
     "validate_predictions",
     "stop",
 ];
+/// Actions that need a Python discovery configuration (Python
+/// `agent.DISCOVERY_ACTIONS`). They are in the one prompt and schema
+/// (operator decision OQ-4, 2026-11-08) and refused here: this SDK has no
+/// discovery harness.
+pub const DISCOVERY_ACTIONS: [&str; 8] = [
+    "propose_model",
+    "score_hypotheses",
+    "test_claim",
+    "rank_discriminating",
+    "adopt",
+    "propose_measurement",
+    "recall",
+    "escalate",
+];
+const NO_DISCOVERY: &str = "discovery is not enabled for this project";
 pub const LOSSES: [&str; 5] = ["linear", "soft_l1", "huber", "cauchy", "arctan"];
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,11 +65,15 @@ impl Decision {
             "request_experiment" => &["experiment"],
             "compare_models" => &["adopt"],
             "stop" => &["status", "identified", "summary"],
+            a if DISCOVERY_ACTIONS.contains(&a) => return Err(invalid(NO_DISCOVERY)),
             _ => return Err(invalid("unknown decision action")),
         };
         let args = a
             .as_object()
             .ok_or_else(|| invalid("arguments must be an object"))?;
+        if self.action == "stop" && args.contains_key("structure") {
+            return Err(invalid(format!("stop.structure: {NO_DISCOVERY}")));
+        }
         if args.keys().any(|k| !allowed.contains(&k.as_str())) {
             return Err(invalid("unexpected decision argument"));
         }
@@ -114,8 +134,11 @@ impl Decision {
         Ok(())
     }
 }
+/// The one decision schema: every action, calibration then discovery
+/// (Python `agent.DECISION_SCHEMA`; cassette keys include it).
 pub fn decision_schema() -> Value {
-    json!({"type":"object","required":["hypothesis","evidence","action","arguments","expected_information"],"additionalProperties":false,"properties":{"hypothesis":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}},"action":{"type":"string","enum":ACTIONS},"arguments":{"type":"object"},"expected_information":{"type":"string"}}})
+    let all: Vec<&str> = ACTIONS.iter().chain(DISCOVERY_ACTIONS.iter()).copied().collect();
+    json!({"type":"object","required":["hypothesis","evidence","action","arguments","expected_information"],"additionalProperties":false,"properties":{"hypothesis":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}},"action":{"type":"string","enum":all},"arguments":{"type":"object"},"expected_information":{"type":"string"}}})
 }
 pub trait Policy: Send {
     fn playbook(&self) -> Option<&Playbook> {
@@ -599,5 +622,44 @@ mod tests {
                 .validate(&[], &[])
                 .is_err()
         );
+        for a in DISCOVERY_ACTIONS {
+            let e = Decision::new(a, json!({})).validate(&[], &[]).unwrap_err();
+            assert!(e.to_string().contains(NO_DISCOVERY), "{a}: {e}");
+        }
+        let e = Decision::new("stop", json!({"status":"validated","structure":"n1"}))
+            .validate(&[], &[])
+            .unwrap_err();
+        assert!(e.to_string().contains(NO_DISCOVERY));
+    }
+    /// `system-prompt.txt` is the contract plus `actions.json` rendered the
+    /// way Python `agent.system_prompt` renders `ACTIONS`, and the schema
+    /// enum lists the same actions in the same order.
+    #[test]
+    fn prompt_lists_every_action_of_actions_json() {
+        let table = actions();
+        let table = table.as_object().unwrap();
+        let lines: Vec<String> = table
+            .iter()
+            .map(|(k, v)| {
+                let args: Vec<String> = v["args"]
+                    .as_object()
+                    .unwrap()
+                    .iter()
+                    .map(|(a, d)| format!("{a} ({})", d.as_str().unwrap()))
+                    .collect();
+                let args = if args.is_empty() { "none".to_string() } else { args.join(", ") };
+                format!("- {k}: {}; arguments: {args}", v["doc"].as_str().unwrap())
+            })
+            .collect();
+        assert_eq!(SYSTEM, format!("{}{}", contract(), lines.join("\n")));
+        let names: Vec<&String> = table.keys().collect();
+        let schema = decision_schema();
+        let enum_: Vec<&str> = schema["properties"]["action"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(names, enum_);
     }
 }

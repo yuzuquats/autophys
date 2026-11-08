@@ -22,6 +22,8 @@ from autophys.workbook import WorkbookError, WorkbookStore, payload_shape
 ROOT = Path(__file__).resolve().parents[3]
 CASSETTE = ROOT / "tests/conformance/reasoner/spark-oscillator.jsonl"
 SPEC = ModelSpec("policy", "meta", MUSE_SPARK)
+#: The default playbook (version 1) python/reason-replayed.ap-workbook was recorded with.
+HISTORICAL_PLAYBOOK_SHA256 = "cd65c7b3bb19471f3a76e42a9b331a1134cc46f176ca599f5a0466bcc1e0e35a"
 
 
 @pytest.fixture(autouse=True)
@@ -194,9 +196,12 @@ def test_replayed_golden_metadata_blobs_and_totals(tmp_path):
         for record in records:
             payload_shape(record.kind, record.payload)
         meta = records[0].payload
-        playbook = load_playbook()
-        assert meta["playbook"] == {"name": playbook.name, "version": playbook.version, "sha256": playbook.sha256}
-        assert store.get_blob("sha256:" + playbook.sha256) == (playbook.data, "text/markdown")
+        # The frozen golden was recorded under default playbook version 1 (before discovery
+        # folded into it, OQ-4 2026-11-08); it pins that playbook's bytes, not the current one.
+        assert meta["playbook"] == {"name": "default", "version": "1", "sha256": HISTORICAL_PLAYBOOK_SHA256}
+        data, media = store.get_blob("sha256:" + HISTORICAL_PLAYBOOK_SHA256)
+        assert media == "text/markdown" and hashlib.sha256(data).hexdigest() == HISTORICAL_PLAYBOOK_SHA256
+        assert load_playbook().text.startswith(data.decode().split("---\n", 2)[2])  # v2 only appends
         expected_model = asdict(SPEC)
         expected_model.pop("images")  # absent optional opt-in in the frozen pre-M-4 golden
         assert meta["model"] == expected_model

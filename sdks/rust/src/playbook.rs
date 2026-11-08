@@ -123,11 +123,15 @@ mod tests {
     #[test]
     fn default_and_changed_bytes() {
         let p = load_playbook("default").unwrap();
-        assert_eq!(p.version, "1");
+        // Version 2 folds the Discovery section in (operator decision OQ-4, 2026-11-08).
+        assert_eq!(p.version, "2");
         assert_eq!(
             p.sha256,
-            "cd65c7b3bb19471f3a76e42a9b331a1134cc46f176ca599f5a0466bcc1e0e35a"
+            "37426cf844e50c308fc971696f40671d0262b8ed28c90f6b6ff92f252bdf6b01"
         );
+        let python = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../python/src/autophys/playbooks/default/SKILL.md");
+        assert_eq!(p.data().unwrap(), std::fs::read(python).unwrap());
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("SKILL.md");
         std::fs::write(&path, p.data().unwrap()).unwrap();
