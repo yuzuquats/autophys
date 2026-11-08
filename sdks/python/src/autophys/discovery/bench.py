@@ -440,8 +440,12 @@ class BenchEnvironment:
 
     # --- one run, end to end ----------------------------------------------
     def run(self, case_ref: str, arm: str, seed: int, policy: str = "scripted", *, truth: str = "fixed",
-            reasoner_replay: str | Path | None = None) -> "EndpointRow":
+            reasoner_replay: str | Path | None = None, **policy_options) -> "EndpointRow":
         """One isolated run of ``policy`` under ``arm`` on a backtest case, scored by :func:`score`.
+
+        ``policy_options`` go to :func:`~autophys.synthetic.run_case`, which hands them to the ``reason``
+        policy (``model_spec``, ``playbook``, ``replay``, ``record``). The policy's reasoner, when it has one,
+        is recorded to the run's ``reasoner.jsonl`` (or answered from ``reasoner_replay``) and metered.
 
         The ``bare`` arm runs the existing calibration loop.
         """
@@ -458,7 +462,7 @@ class BenchEnvironment:
                 return self.frozen_reasoner(ctx, inner, replay=reasoner_replay)
 
             row = run_case(case_ref, policy, seed, store=ctx.store, truth=truth, arm=arm,
-                           arm_config=ctx.config, reasoner_wrapper=wrap)
+                           arm_config=ctx.config, reasoner_wrapper=wrap, **policy_options)
             inv = ctx.store.investigations()[-1]["id"]
             outcome = [r.payload for r in ctx.store.records(inv, "outcome")][-1]
             export = graph_export(ctx.store, inv)

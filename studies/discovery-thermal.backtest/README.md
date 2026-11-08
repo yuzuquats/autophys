@@ -23,19 +23,43 @@ Every family has an out-of-grammar case, so grammar closure cannot favour the
 harness arm (`BenchEnvironment.check_backtest` refuses a case list that breaks
 this).
 
-## Running the study (later)
+## Running: `run_study.py`
 
-```python
-from autophys.backtest import Backtest
-from autophys.discovery.bench import BenchEnvironment, summarise
-
-b = Backtest.load_dir("studies/discovery-thermal.backtest")
-BenchEnvironment.check_backtest(b)
-env = BenchEnvironment(b.discovery, root="<evidence dir outside the checkout>")
-rows = [env.run(b.reference(c), arm, seed, policy="reason", reasoner_replay=None)
-        for arm in env.arms for c in b.cases for seed in range(10)]
-print(summarise(rows))
+```sh
+python run_study.py --out EVIDENCE_DIR [--policy discovery-scripted|discovery-fake-reasoner|reason] \
+    [--arms full,bare] [--cases planted-offset,null-twin] [--seeds 0,1,2]
+# live model (spends money):
+AUTOPHYS_ALLOW_LIVE_REASON=1 python run_study.py --out EVIDENCE_DIR --policy reason \
+    --route baseten --model MODEL [--effort low] [--max-tokens N] [--tokens-limit N] [--system-role system]
 ```
+
+It runs every selected (seed, case, arm) through `BenchEnvironment.run` and
+writes `runs/<arm>/<case>/seed-N/` (workbook, config, endpoint and, for a
+policy with a reasoner, `reasoner.jsonl`), `rows.jsonl`, `timing.csv`,
+`errors.jsonl` and `summary.json` (`summarise(rows)` plus a `pass` block with
+the policy, route, model, seeds, runs, errors, wall time and total tokens) into
+EVIDENCE_DIR, never the checkout. A failed run is recorded and the pass
+continues; EVIDENCE_DIR must not already hold `runs/`. Defaults: every arm,
+every case, seed 0. Keep stdout as the log. It supersedes `smoke.py`, which
+stays as the record of the seed-0 smoke passes.
+
+What each policy proves:
+
+* `discovery-scripted`: the plumbing. A fixed plan read from the facts dict,
+  no reasoner (`synthetic.DiscoveryScriptedPolicy`).
+* `discovery-fake-reasoner`: the reason lane end to end without a model. The
+  same plan, driven by `heuristic.DiscoveryHeuristicResponder` through
+  `ReasonLanePolicy` and a `FakeReasoner`, reading only the rendered
+  diagnostics; its replies are recorded and metered like a live model's.
+  `tests/discovery/test_fake_discovery.py` checks it takes the scripted plan's
+  decisions, so a difference here means the text lost a fact.
+* `reason`: a live model behind the same lane. It refuses to start unless
+  `AUTOPHYS_ALLOW_LIVE_REASON=1` (exit 2). The driver never reads key files or
+  prints the environment; the SDK reads `AUTOPHYS_REASON_URL`,
+  `BASETEN_API_KEY` or `MODEL_API_KEY` itself. `--tokens-limit` replaces
+  `[discovery.limits] tokens` for every arm, and `--system-role system` is for
+  GLM models behind the OpenAI-compatible gateway, which reject the
+  `developer` role.
 
 Every arm runs: `synthetic.apply_arm` turns an arm's configuration into a
 `DiscoveryConfig` (`autophys.discovery.config`) on the project, and `bare`

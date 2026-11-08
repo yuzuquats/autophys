@@ -331,8 +331,8 @@ class Investigation:
         cfg = getattr(project, "discovery", None)
         self._discovery_cfg = cfg if cfg is not None and cfg.enabled else None
         self.discovery = None  # the DiscoveryHarness, built once the investigation id exists
-        self._reasoner = reasoner
         self.policy = policy or policy_from_config(project.policy, reasoner)
+        self._reasoner = reasoner if reasoner is not None else getattr(self.policy, "reasoner", None)
         self.budgets = project.budgets
         self.store = store if store is not None else MemoryStore()
         self.rule = project.stop.rule

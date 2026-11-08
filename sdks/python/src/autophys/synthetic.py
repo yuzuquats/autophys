@@ -561,11 +561,22 @@ def _discovery_scripted():
     return DiscoveryScriptedPolicy()
 
 
+def _discovery_fake_reasoner():
+    """``discovery-scripted``'s plan through the reason lane: a FakeReasoner reading only the rendered text."""
+    from .agent import ReasonLanePolicy
+    from .heuristic import DiscoveryHeuristicResponder
+    from .reasoner import FakeReasoner
+    policy = ReasonLanePolicy(FakeReasoner(DiscoveryHeuristicResponder()))
+    policy.name = "discovery-fake-reasoner"
+    return policy
+
+
 POLICIES: dict[str, Callable[..., object]] = {
     "reason": reason_policy,
     "scripted": _scripted,
     "fake-reasoner": _fake_reasoner,
     "discovery-scripted": _discovery_scripted,
+    "discovery-fake-reasoner": _discovery_fake_reasoner,
 }
 
 

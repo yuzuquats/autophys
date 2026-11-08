@@ -23,7 +23,7 @@ def completion(content="answer", finish_reason="stop"):
 def isolated_config(tmp_path, monkeypatch):
     # Never inspect the host's credentials or use its route/key environment.
     for name in ("MODEL_API_KEY", "BASETEN_API_KEY", "AUTOPHYS_REASON_ROUTE", "AUTOPHYS_REASON_URL",
-                 "AUTOPHYS_REASON_MODEL"):
+                 "AUTOPHYS_REASON_MODEL", "AUTOPHYS_REASON_SYSTEM_ROLE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("AUTOPHYS_CONFIG_DIR", str(tmp_path))
     return tmp_path
@@ -287,3 +287,42 @@ def test_recording_matches_transport_body(server, tmp_path):
     replay = ReplayReasoner(path, route="baseten", model="custom").complete(MESSAGES, effort="high", max_tokens=99)
     assert replay.replayed and replay.content == recorded.content
     assert len(requests) == 1
+
+
+SYSTEM_MESSAGES = [{"role": "developer", "content": "Contract."}, {"role": "user", "content": "Facts."}]
+
+
+def test_developer_role_is_sent_by_default(server):
+    url, requests, _ = server
+    ChatReasoner(base_url=url, api_key=KEY).complete(SYSTEM_MESSAGES)
+    assert [m["role"] for m in requests[0][2]["messages"]] == ["developer", "user"]
+
+
+@pytest.mark.parametrize("from_env", [False, True])
+def test_system_role_maps_developer_messages(server, monkeypatch, tmp_path, from_env):
+    import hashlib
+    from autophys.reasoner import ModelSpec, RecordingReasoner, reasoner_for
+    from autophys.store import canonical
+    url, requests, _ = server
+    if from_env:
+        monkeypatch.setenv("AUTOPHYS_REASON_SYSTEM_ROLE", "system")
+        kw = {}
+    else:
+        kw = {"system_role": "system"}
+    monkeypatch.setenv("BASETEN_API_KEY", KEY)
+    # through the factory with a configured effort (the _ConfiguredReasoner path) and a recording
+    reasoner = reasoner_for(ModelSpec("policy", "baseten", "glm", effort="low"), base_url=url, **kw)
+    path = tmp_path / "cassette.jsonl"
+    RecordingReasoner(reasoner, path).complete(SYSTEM_MESSAGES)
+    sent = requests[0][2]
+    assert [m["role"] for m in sent["messages"]] == ["system", "user"]
+    assert json.loads(path.read_text())["key"] == hashlib.sha256(canonical(sent).encode()).hexdigest()
+    assert SYSTEM_MESSAGES[0]["role"] == "developer"  # the caller's messages are not mutated
+
+
+def test_unknown_system_role_is_refused(monkeypatch):
+    with pytest.raises(ReasonerError):
+        ChatReasoner(api_key=KEY, system_role="assistant")
+    monkeypatch.setenv("AUTOPHYS_REASON_SYSTEM_ROLE", "user")
+    with pytest.raises(ReasonerError):
+        ChatReasoner(api_key=KEY)

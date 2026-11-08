@@ -102,3 +102,148 @@ def overclaiming_responder(messages: list[dict]) -> str:
         d["arguments"]["identified"] = [p.split(" ")[0] for p in params.split("; ")]
         d["arguments"]["status"] = "validated"
     return json.dumps(d)
+
+
+# --------------------------------------------------------------------------
+# Discovery: the scripted discovery plan, driven from the rendered text alone
+
+_NODE_LINE = re.compile(r"^  node (\S+) (\S+) status=(\S+) belief=(\S+) e=(\S+) adequate=(yes|no|n/a) "
+                        r"chi2/N=(\S+) children=(\d+)$")
+_DESIGN_ROW = re.compile(r"^(\S+) score=(\S+)(?: separates (\S+))?$")
+
+
+def _number(s: str) -> float | None:
+    """A value as ``agent._fmt`` renders it: ``n/a`` is ``None``, ``inf`` is infinite."""
+    if s in ("n/a", "None"):
+        return None
+    return float("inf") if s == "inf" else float(s)
+
+
+def _budget_value(s: str):
+    try:
+        return int(s)
+    except ValueError:
+        return float(s)
+
+
+def parse_rendered_facts(text: str) -> dict | None:
+    """The part of the facts a discovery plan reads, recovered from ``agent.render_facts`` output.
+
+    Returns ``None`` when the text has no discovery section (the ``bare`` arm). Each node's ``parent`` is
+    unknown from the text (it is filled in by :class:`DiscoveryHeuristicResponder`). Only the lines between
+    ``STRUCTURES:`` and ``DISCOVERY_BUDGET:`` are read as nodes, so recalled notes (free text) cannot
+    impersonate a node.
+    """
+    lines = text.split("\n")
+
+    def first(tag: str) -> str | None:
+        prefix = tag + ": "
+        return next((ln[len(prefix):] for ln in lines if ln.startswith(prefix)), None)
+
+    inc = first("INCUMBENT")
+    if inc is None:
+        return None
+    m = re.match(r"^(\S+) (\S+) adopted=(yes|no)$", inc)
+    if not m:
+        raise ValueError(f"unreadable INCUMBENT line: {inc!r}")
+    incumbent = {"id": m.group(1), "name": m.group(2), "adopted": m.group(3) == "yes"}
+    nodes, inside = [], False
+    for ln in lines:
+        if ln.startswith("STRUCTURES: "):
+            inside = True
+            continue
+        if not inside:
+            continue
+        nm = _NODE_LINE.match(ln)
+        if not nm:
+            break
+        nid, name, status, belief, e, adequate, chi2, children = nm.groups()
+        nodes.append({"id": nid, "name": name, "status": status, "belief": _number(belief) or 0.0,
+                      "cumulative_e": _number(e), "adequacy_passed": {"yes": True, "no": False, "n/a": None}[adequate],
+                      "chi2_per_n": _number(chi2), "n_children": int(children), "parent": None})
+    design = []
+    row_text = first("DESIGN")
+    for part in (row_text.split("; ") if row_text else []):
+        dm = _DESIGN_ROW.match(part)
+        if dm:
+            design.append({"candidate": dm.group(1), "score": _number(dm.group(2)),
+                           "discriminates": dm.group(3).split("|") if dm.group(3) else []})
+    budget = {k: _budget_value(v) for k, v in (kv.split("=", 1) for kv in (first("BUDGET") or "").split())}
+    catalog_text = first("CATALOG") or ""
+    catalog = [] if catalog_text.startswith("none") or not catalog_text else catalog_text.split(", ")
+    observations = []
+    measured = re.sub(r"^version=\S+ ?", "", first("MEASUREMENTS") or "")
+    for part in (measured.split("; ") if measured else []):
+        tokens = part.split()
+        if len(tokens) >= 2:
+            observations.append({"split": tokens[0], "experiment": tokens[1]})
+    return {"budget": budget, "catalog": catalog, "measurements": {"observations": observations},
+            "discovery": {"incumbent": incumbent, "nodes": nodes, "design": design}}
+
+
+class _TextCalibration:
+    """The calibration plan the discovery plan hands over to, answered by :func:`heuristic_responder`."""
+
+    def __init__(self, owner: "DiscoveryHeuristicResponder") -> None:
+        self.owner = owner
+
+    def _choose(self, f: dict):
+        from .agent import Decision
+
+        d = json.loads(heuristic_responder(self.owner.messages))
+        return Decision(d["hypothesis"], d["evidence"], d["action"], d["arguments"], d["expected_information"])
+
+
+class DiscoveryHeuristicResponder:
+    """A FakeReasoner brain for discovery: :class:`~autophys.synthetic.DiscoveryScriptedPolicy`'s plan, read
+    from the rendered diagnostics only.
+
+    The plan object itself is reused, so the two cannot drift; what this class adds is that every fact the
+    plan reads comes from the last user message (``agent.render_facts`` output): the INCUMBENT, the node
+    lines, DESIGN, BUDGET, CATALOG and MEASUREMENTS. Where the plan hands over to the calibration sequence
+    (the root passed adequacy), and on text without discovery lines (the ``bare`` arm), the decision is
+    :func:`heuristic_responder`'s. Comparing a run under this brain with the same run under
+    ``discovery-scripted`` checks that the text carries everything a discovery decision needs.
+
+    Stateful: one instance per investigation. The text does not say which node is a refinement; the nodes
+    present at the first discovery render are the roots and every later node is a refinement (the plan
+    expands once, so depth never matters). ``k`` overrides the plan's refinements per proposal.
+    """
+
+    name = "discovery-fake-reasoner"
+
+    def __init__(self, k: int | None = None) -> None:
+        from .synthetic import DiscoveryScriptedPolicy
+
+        self.plan = DiscoveryScriptedPolicy()
+        self.plan.calibration = _TextCalibration(self)
+        if k is not None:
+            self.plan.k = k
+        self.messages: list[dict] = []
+        self.roots: set[str] | None = None
+
+    @property
+    def k(self) -> int:
+        return self.plan.k
+
+    @k.setter
+    def k(self, value: int) -> None:
+        self.plan.k = value
+
+    def __call__(self, messages: list[dict]) -> str:
+        self.messages = messages
+        f = parse_rendered_facts(messages[-1]["content"])
+        if f is None:
+            return heuristic_responder(messages)
+        nodes = f["discovery"]["nodes"]
+        if self.roots is None:
+            self.roots = {n["id"] for n in nodes}
+        for n in nodes:
+            n["parent"] = None if n["id"] in self.roots else "refinement"
+        decision = self.plan._choose(f)
+        args = dict(decision.arguments)
+        if decision.action == "stop" and str(args.get("summary", "")).startswith("discovery-scripted:"):
+            args["summary"] = "discovery-fake-reasoner:" + args["summary"][len("discovery-scripted:"):]
+        return json.dumps({"hypothesis": decision.hypothesis, "evidence": list(decision.evidence),
+                           "action": decision.action, "arguments": args,
+                           "expected_information": decision.expected_information})

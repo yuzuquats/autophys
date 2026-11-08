@@ -40,6 +40,8 @@ from .http import HttpError, config_dir, request_json
 MUSE_SPARK = "muse-spark-1.3"
 MUSE_WONDER = "muse-wonder-1.0"
 MIN_TOKENS = 1800
+#: Roles :class:`ChatReasoner` may send the system prompt as (``developer`` messages are mapped to it).
+SYSTEM_ROLES = ("developer", "system")
 REASON_PATH = "/api/inference/reason"
 
 
@@ -250,6 +252,12 @@ class ChatReasoner:
     Omitted token budgets default to 1800; Meta and Muse models floor explicit
     budgets. Transient HTTP/connection failures retry with jittered exponential
     backoff and Retry-After, capped at 30 seconds (four attempts by default).
+
+    ``system_role`` (default ``developer``, or ``AUTOPHYS_REASON_SYSTEM_ROLE``
+    when the argument is not given) is the role every ``developer`` message is
+    sent as: some OpenAI-compatible servers (GLM behind our gateway) reject
+    ``developer`` with HTTP 400 and accept ``system``. The mapping happens
+    before the body is built, so recordings key on what was sent.
     """
 
     def __init__(
@@ -263,7 +271,13 @@ class ChatReasoner:
         sleep: Callable[[float], None] = time.sleep,
         max_attempts: int = 4,
         jitter: Callable[[], float] = random.random,
+        system_role: str | None = None,
     ) -> None:
+        if system_role is None:
+            system_role = os.environ.get("AUTOPHYS_REASON_SYSTEM_ROLE") or "developer"
+        if system_role not in SYSTEM_ROLES:
+            raise ReasonerError(f"system_role must be one of {list(SYSTEM_ROLES)}")
+        self.system_role = system_role
         if route not in _CHAT_ROUTES:
             raise ReasonerError("reason route must be meta or baseten")
         default_base, default_model, _ = _CHAT_ROUTES[route]
@@ -284,6 +298,12 @@ class ChatReasoner:
         # URLs can contain credentials and servers can echo request values.
         return f"ChatReasoner(route={self.route!r}, model={self.model!r})"
 
+    def request_body(self, messages: list[dict], **kw) -> dict:
+        """The body :meth:`complete` sends (and recordings key on): ``developer`` sent as :attr:`system_role`."""
+        if self.system_role != "developer":
+            messages = [{**m, "role": self.system_role} if m.get("role") == "developer" else m for m in messages]
+        return request_body(self.route, self.model, messages, **kw)
+
     def complete(
         self,
         messages: list[dict],
@@ -295,7 +315,7 @@ class ChatReasoner:
     ) -> ReasonReply:
         if any(not isinstance(m.get("content"), str) for m in messages):
             raise ReasonerError("chat completions are text-only; message content must be a string")
-        body = request_body(self.route, self.model, messages, response_schema=response_schema, effort=effort, max_tokens=max_tokens, images=images)
+        body = self.request_body(messages, response_schema=response_schema, effort=effort, max_tokens=max_tokens, images=images)
         started = time.perf_counter()
         reply = _request_with_retry(self, body, "chat completions")
         try:
@@ -503,6 +523,9 @@ class _ConfiguredReasoner:
         return options
 
     def request_body(self, messages, **kw):
+        builder = getattr(self.inner, "request_body", None)  # ChatReasoner maps roles before building
+        if builder is not None:
+            return builder(messages, **self._options(kw))
         return request_body(self.route, self.model, messages, **self._options(kw))
 
     def complete(self, messages, **kw):

@@ -444,6 +444,49 @@ def test_full_arm_obeys_the_step_limit_in_its_manifest(study, tmp_path):
 
 
 @needs_study
+def test_bench_proposer_uses_the_recorded_and_metered_policy_reasoner(study, tmp_path, monkeypatch):
+    from autophys.agent import ReasonLanePolicy
+    from autophys.discovery.proposer import PROPOSER_SYSTEM
+    from autophys import synthetic
+
+    actions = iter([("score_hypotheses", {}), ("propose_model", {"k": 1}), ("stop", {"status": "inconclusive"})])
+    refinement, _, _ = G.refinements(G.parse(ROOT))[0]
+
+    def respond(messages):
+        if messages[0]["content"] == PROPOSER_SYSTEM:
+            return {"proposals": [{"text": refinement.text, "rationale": "one refinement"}]}
+        action, args = next(actions)
+        return {"hypothesis": "test", "evidence": [], "action": action, "arguments": args,
+                "expected_information": "test"}
+
+    reasoner = FakeReasoner(respond)
+    monkeypatch.setitem(synthetic.POLICIES, "reason", lambda **kw: ReasonLanePolicy(reasoner))
+    config = {**study.discovery, "proposer": "reasoner"}
+    factory = synthetic._factory
+
+    def configured_factory(case, drawn=False):
+        def build(seed):
+            view, evaluator = factory(case, drawn)(seed)
+            view.discovery = config
+            view.dataset.add(synthetic.observe(view.simulator, evaluator.truth, "step_long",
+                                               NoiseModel({"T": 0.05}), np.random.default_rng(seed), split="train"))
+            return view, evaluator
+        return build
+
+    monkeypatch.setattr(synthetic, "_factory", configured_factory)
+    env = BenchEnvironment(config, tmp_path / "runs", store="memory")
+    row = env.run(study.reference(study.case("null-twin")), "full", 0, policy="reason")
+    run = env.run_dir("full", "null-twin", 0)
+    logged = [json.loads(line) for line in (run / "reasoner.jsonl").read_text().splitlines()]
+    assert any(call["messages"][0]["content"] == PROPOSER_SYSTEM for call in reasoner.calls)
+    assert len(logged) == len(reasoner.calls) == 4
+    assert logged[2]["reply"]["content"] == {"proposals": [{"text": refinement.text, "rationale": "one refinement"}]}
+    assert row.spent["tokens"] == sum(len(str(m["content"])) // 4
+                                      for call in reasoner.calls for m in call["messages"])
+    assert row.proposals == 1
+
+
+@needs_study
 def test_refused_reply_is_counted_in_endpoint(study, tmp_path, monkeypatch):
     from autophys import synthetic
     from autophys.agent import ReasonLanePolicy
