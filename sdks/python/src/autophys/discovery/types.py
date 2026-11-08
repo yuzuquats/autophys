@@ -428,6 +428,7 @@ class SearchPolicy(Protocol):
     id: str
 
     def next(self, snapshot: GraphSnapshot, beliefs: Mapping[str, Belief], budget: "BudgetView") -> SearchStep: ...
+    def remaining_children(self, snapshot: GraphSnapshot, node_id: str) -> int: ...
 
 
 @dataclass(frozen=True)
