@@ -41,7 +41,56 @@
     "args": {
       "status": "validated or inconclusive, required",
       "identified": "list of parameter names you claim are uniquely identified, optional",
-      "summary": "string, optional"
+      "summary": "string, optional",
+      "structure": "node id of the adopted structure you claim, optional (discovery only)"
+    }
+  },
+  "propose_model": {
+    "doc": "refine the node the search policy picks: up to k grammar structures, each registered with its alpha share",
+    "args": {
+      "k": "integer 1..8, required"
+    }
+  },
+  "score_hypotheses": {
+    "doc": "evidence, adequacy and identifiability of every live structure on the train split; beliefs update",
+    "args": {}
+  },
+  "test_claim": {
+    "doc": "claim test of a structure against its parent on fresh train data only",
+    "args": {
+      "node_id": "structure id, required"
+    }
+  },
+  "rank_discriminating": {
+    "doc": "rank catalog experiments by how well they separate the live structures",
+    "args": {}
+  },
+  "adopt": {
+    "doc": "make a scored structure the working model (recorded handoff)",
+    "args": {
+      "node_id": "structure id, required"
+    }
+  },
+  "propose_measurement": {
+    "doc": "propose a new observable outside the catalog; always waits for human approval and data",
+    "args": {
+      "channel": "new channel name, required",
+      "expression": "grammar expression over the model, required",
+      "unit": "unit of the channel, required",
+      "settings": "experiment settings object, required",
+      "description": "string, optional"
+    }
+  },
+  "recall": {
+    "doc": "look up notes from earlier investigations; they appear in the facts",
+    "args": {
+      "query": "string, required"
+    }
+  },
+  "escalate": {
+    "doc": "ask for the supervisor tier; the escalation policy decides from measured triggers",
+    "args": {
+      "reason": "string, required"
     }
   }
 }

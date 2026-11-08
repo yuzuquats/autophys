@@ -81,10 +81,13 @@ class CallBudget:
     def __init__(self, limit: int | None) -> None:
         self.limit = limit
         self.used = 0
+        self.on_charge = None
 
     def charge(self) -> None:
         if self.limit is not None and self.used >= self.limit:
             raise SimulationBudgetExceeded(f"simulation budget of {self.limit} calls is spent")
+        if self.on_charge is not None:
+            self.on_charge()
         self.used += 1
 
 

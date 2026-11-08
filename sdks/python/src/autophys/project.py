@@ -17,7 +17,10 @@ server never edits it. Its configuration is:
 * budgets and stop rules (validation threshold, misfit threshold,
   identifiability rule),
 * the policy (``scripted`` or ``reason-lane`` with its effort),
-* the analyses run at every fit (``analysis``; see :class:`AnalysisConfig`).
+* the analyses run at every fit (``analysis``; see :class:`AnalysisConfig`),
+* optionally the discovery harness (``discovery``; see
+  :class:`~autophys.discovery.config.DiscoveryConfig`): absent, the
+  investigation is the calibration loop and the config hash is unchanged.
 
 Every distinct configuration is an immutable *config version* keyed by the
 sha256 of its canonical JSON, which includes the simulator source hash.
@@ -33,6 +36,7 @@ from typing import Any
 
 import numpy as np
 
+from .discovery.config import DiscoveryConfig
 from .sensitivity import DEFAULT_RULE, IdentifiabilityRule
 from .simulator import Simulator
 from .store import config_hash
@@ -113,9 +117,14 @@ class Project:
     policy: PolicyConfig = field(default_factory=PolicyConfig)
     n_starts: int = 4
     analysis: AnalysisConfig = field(default_factory=AnalysisConfig)
+    discovery: DiscoveryConfig | None = None
 
     def __post_init__(self) -> None:
         sim = self.simulator
+        if isinstance(self.discovery, dict):
+            self.discovery = DiscoveryConfig.from_dict(self.discovery)
+        if self.discovery is not None and not isinstance(self.discovery, DiscoveryConfig):
+            raise ValueError("discovery must be a DiscoveryConfig, a dict or None")
         self.noise.__post_init__()
         for k, v in self.initial.items():
             if k not in sim.params:
@@ -203,6 +212,8 @@ class Project:
             "n_starts": self.n_starts,
             # only present when changed, so configs that keep the defaults keep their hash
             **({"analysis": asdict(self.analysis)} if self.analysis != AnalysisConfig() else {}),
+            # only present when set, so calibration projects keep their hash
+            **({"discovery": self.discovery.to_dict()} if self.discovery is not None else {}),
         }
 
     @property
@@ -228,14 +239,15 @@ class Project:
         return Investigation(self, dataset, runner, **kw)
 
 
-def policy_from_config(cfg: PolicyConfig, reasoner=None):
+def policy_from_config(cfg: PolicyConfig, reasoner=None, *, discovery: bool = False):
+    """The configured policy. ``discovery`` gives a reason-lane policy the discovery actions and playbook."""
     from .agent import ReasonLanePolicy, ScriptedPolicy
 
     if cfg.kind == "scripted":
         return ScriptedPolicy()
     if reasoner is None:
         raise ValueError("a reason-lane policy needs a reasoner (HttpReasoner or FakeReasoner)")
-    return ReasonLanePolicy(reasoner, effort=cfg.effort, max_tokens=cfg.max_tokens)
+    return ReasonLanePolicy(reasoner, effort=cfg.effort, max_tokens=cfg.max_tokens, discovery=discovery)
 
 
 def load_project(ref: str) -> Project:
