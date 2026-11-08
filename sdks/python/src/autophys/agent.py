@@ -342,6 +342,7 @@ class Investigation:
         self.noise_cfg = project.noise
         self.seed = seed
         self.free, self.fixed = project.resolve_free(free)
+        self.call_budget = CallBudget(self.budgets.max_simulations)
         if self._discovery_cfg is not None:
             self.variants = self._discovery_root_variant()
         else:
@@ -350,7 +351,6 @@ class Investigation:
         self.model = next(iter(self.variants))
         self.limits = {n: lim.get("max_runs") for n, lim in project.catalog.items()}
         self.runs_per_experiment: dict[str, int] = {}
-        self.call_budget = CallBudget(self.budgets.max_simulations)
         self.fit: FitResult | None = None
         self.fit_id = 0
         self.fit_model = None
@@ -628,17 +628,14 @@ class Investigation:
         from .discovery.config import root_text
         from .discovery.grammar import FormulaGrammar
         from .discovery.graph import node_id
-        from .discovery.harness import ROOT_MOVE, ROOT_PROPOSER, DiscoveryHarness
+        from .discovery.harness import ROOT_MOVE, ROOT_PROPOSER, DiscoveryHarness, _MeteredGrammar
 
         g = FormulaGrammar()
         spec = g.parse(root_text(self._discovery_cfg, self.project.simulator.name))
         nid = node_id(g.canonical(spec), None, ROOT_MOVE, ROOT_PROPOSER)
-        sim = g.compile(spec, catalogue=self.project.simulator.experiments)
-        return {DiscoveryHarness.model_key(nid): self._with_fixed(sim)}
-
-    def _with_fixed(self, sim: Simulator) -> Simulator:
-        fixed = {k: v for k, v in self.fixed.items() if k in sim.params}
-        return sim.with_fixed(**fixed) if fixed else sim
+        grammar = _MeteredGrammar(g, self.call_budget, self._discovery_cfg.simulation_timeout_s, fixed=self.fixed)
+        sim = grammar.compile(spec, catalogue=self.project.simulator.experiments)
+        return {DiscoveryHarness.model_key(nid): sim}
 
     def _build_discovery(self, *, resume: bool) -> None:
         from .discovery.config import build

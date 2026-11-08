@@ -41,6 +41,14 @@ class SimulationError(RuntimeError):
     """The simulator failed or returned an unusable result."""
 
 
+class SimulationTimeout(SimulationError):
+    """One simulation ran past its wall-clock limit (a stiff structure, typically).
+
+    A SimulationError, so fits treat it as a failed trial point like any other
+    simulation failure; unlike :class:`SimulationBudgetExceeded` it does not end
+    the investigation."""
+
+
 class GridMismatchError(SimulationError):
     """A prediction is not on an observation's own samples: the settings it
     was simulated from describe a different grid than the observation's ``t``.

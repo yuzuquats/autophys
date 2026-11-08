@@ -44,7 +44,7 @@ from typing import Any, Mapping, Sequence
 
 from ..data import Observation, check_settings
 from ..sensitivity import jacobian, report_from_jacobian
-from ..simulator import BoundsError, SimulationBudgetExceeded, SimulationError, Simulator
+from ..simulator import BoundsError, SimulationBudgetExceeded, SimulationError, SimulationTimeout, Simulator
 from .budget import Ledger, MeteredReasoner
 from .exposure import MemoryLedger, RecordedLedger, observation_id
 from .graph import MemoryGraph, RecordedGraph, node_id as make_node_id
@@ -68,13 +68,14 @@ class _MeteredGrammar:
     (``designer.compile_for`` does ``dataclasses.replace(spec, observables=...)``,
     which ``FormulaGrammar`` refuses because the text is authoritative): the
     extra observables are appended to the text as ``observe`` lines and re-parsed.
-    Compiled simulators use the investigation's fixed parameters.
+    Compiled simulators use the investigation's fixed parameters and wall-clock limit (``timeout_s``).
     """
 
-    def __init__(self, grammar: Any, budget: Any = None, *,
+    def __init__(self, grammar: Any, budget: Any = None, timeout_s: float | None = None, *,
                  fixed: Mapping[str, float] | None = None) -> None:
         self.inner = grammar
         self.budget = budget
+        self.timeout_s = timeout_s
         self.fixed = dict(fixed or {})
         self.name = grammar.name
         self.version = grammar.version
@@ -92,8 +93,9 @@ class _MeteredGrammar:
         return self.inner.refinements(spec)
 
     def compile(self, spec, catalogue=None) -> Simulator:
+        guard = {} if self.timeout_s is None else {"timeout_s": self.timeout_s}
         try:
-            sim = self.inner.compile(spec, catalogue)
+            sim = self.inner.compile(spec, catalogue, **guard)
         except DiscoveryError:
             if not spec.text:
                 raise
@@ -103,10 +105,12 @@ class _MeteredGrammar:
             if not extra or len(base.observables) + len(extra) != len(spec.observables):
                 raise
             sim = self.inner.compile(self.inner.parse(spec.text.rstrip("\n") + "\n" + observe_line(*extra)),
-                                     catalogue)
+                                     catalogue, **guard)
         fixed = {k: v for k, v in self.fixed.items() if k in sim.params}
         if fixed:
+            timeout_guard = sim.timeout_guard
             sim = sim.with_fixed(**fixed)
+            sim.timeout_guard = timeout_guard
         sim.budget = self.budget
         return sim
 
@@ -138,7 +142,7 @@ class DiscoveryHarness:
                  seed: int = 0, reasoner: Any = None, resume: bool = False, call_budget: Any = None,
                  limits: Mapping[str, float | None] | None = None,
                  fixed: Mapping[str, float] | None = None) -> None:
-        from .config import resolve, root_text
+        from .config import DEFAULT_SIMULATION_TIMEOUT_S, resolve, root_text
 
         self.budget = Ledger(limits or {})
         seams = resolve(config, experiments=project.simulator.experiments, seed=seed,
@@ -146,7 +150,8 @@ class DiscoveryHarness:
         self.config, self.project, self.dataset, self.store = config, project, dataset, store
         self.investigation_id, self.seed = investigation_id, seed
         self.raw_grammar = seams["grammar"]
-        self.grammar = _MeteredGrammar(self.raw_grammar, call_budget, fixed=fixed)
+        self.timeout_s = float(getattr(config, "simulation_timeout_s", DEFAULT_SIMULATION_TIMEOUT_S))
+        self.grammar = _MeteredGrammar(self.raw_grammar, call_budget, self.timeout_s, fixed=fixed)
         for key in ("proposer", "scorer", "adequacy", "belief", "claim", "generator", "memory", "search",
                     "authorization", "escalation"):
             setattr(self, key, seams[key])
@@ -347,16 +352,28 @@ class DiscoveryHarness:
     def _score_one(self, node: Node, train: Sequence[Observation], seed: int) -> dict:
         spec = node.proposal.spec
         row: dict[str, Any] = {"id": node.id, "name": spec.name}
+        guard = None
         try:
             sim = self.grammar.compile(spec)
+            # A fit swallows a failed trial point, so a stiff structure would pay the limit on every call:
+            # after its first timeout, every later call of this scoring fails at once and the fit fails.
+            guard = getattr(sim, "timeout_guard", None)
+            if guard is not None:
+                guard.sticky = True
             parent = self.graph.parent(node.id)
             initial = _start(sim, node.evidence.params if node.evidence else None,
                              parent.evidence.params if parent is not None and parent.evidence else None,
                              self.project.initial)
             ev = self.scorer.score(spec, sim, train, seed=seed, node_id=node.id, initial=initial)
+            if guard is not None and guard.timeouts:
+                raise SimulationTimeout(f"{spec.name}: a simulation exceeded the {guard.limit:g} s wall-clock "
+                                        "limit during the fit")
         except SimulationBudgetExceeded:
             raise
         except (SimulationError, BoundsError, DiscoveryError, ValueError) as e:
+            if guard is not None and guard.timeouts:
+                row["timeouts"] = guard.timeouts
+                self.note(timeouts=int(self._trace.get("timeouts", 0)) + guard.timeouts)
             row["error"] = f"scoring failed: {e}"[:300]
             if node.id != self.root_id and node.id != self.graph.adopted():
                 self.graph.set_status(node.id, "retired", row["error"])

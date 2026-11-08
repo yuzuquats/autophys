@@ -49,6 +49,7 @@ import itertools
 import json
 import math
 import re
+import time
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import reduce
@@ -57,7 +58,8 @@ from typing import Any, Callable, Mapping
 import numpy as np
 
 from ..models._ode import integrate
-from ..simulator import FIT_OPTIONS, ParamSpec, SimOptions, SimulationError, Simulator, _validate_experiment, time_grid
+from ..simulator import (FIT_OPTIONS, ParamSpec, SimOptions, SimulationError, SimulationTimeout, Simulator,
+                         _validate_experiment, time_grid)
 from .types import DiscoveryError, ModelSpec, ObservableDecl, ParamDecl, StateDecl
 
 GRAMMAR_NAME = "formula"
@@ -1289,6 +1291,39 @@ class _Inputs:
         return value
 
 
+class _TimeoutGuard:
+    """The wall-clock limit of one compiled structure's simulations (improvement #19).
+
+    ``check`` runs inside the ODE right-hand side, so a structure that drives the
+    solver stiff raises :class:`SimulationTimeout` (a ``SimulationError``) out of
+    scipy instead of running for minutes. ``timeouts`` counts the calls that hit
+    the limit. ``sticky`` (off by default; the harness sets it while scoring) makes
+    every later call fail at once: a fit makes hundreds of calls, and paying the
+    limit on each would turn one stiff structure into hours of an unattended study.
+    """
+
+    __slots__ = ("name", "limit", "timeouts", "sticky")
+
+    def __init__(self, name: str, limit: float) -> None:
+        if not (isinstance(limit, (int, float)) and not isinstance(limit, bool) and math.isfinite(limit)
+                and limit > 0):
+            raise DiscoveryError(f"simulation timeout must be a finite number of seconds > 0, got {limit!r}")
+        self.name, self.limit, self.timeouts, self.sticky = name, float(limit), 0, False
+
+    def start(self) -> float:
+        """The deadline of a simulation starting now."""
+        if self.sticky and self.timeouts:
+            raise SimulationTimeout(f"{self.name}: an earlier simulation of this structure exceeded the "
+                                    f"{self.limit:g} s limit; not retrying it")
+        return time.monotonic() + self.limit
+
+    def check(self, deadline: float) -> None:
+        if time.monotonic() > deadline:
+            self.timeouts += 1
+            raise SimulationTimeout(f"{self.name}: simulation exceeded the {self.limit:g} s wall-clock limit "
+                                    "(the structure is probably stiff for the solver)")
+
+
 class _Compiled:
     """Closures over the AST: evaluation walks nothing at run time but these functions."""
 
@@ -1372,7 +1407,8 @@ class _Compiled:
         raise DiscoveryError(f"unknown node {n!r}")
 
     def simulate(self, params: Mapping[str, float], experiment: Mapping[str, Any],
-                 options: SimOptions = FIT_OPTIONS) -> dict:
+                 options: SimOptions = FIT_OPTIONS, guard: _TimeoutGuard | None = None) -> dict:
+        deadline = guard.start() if guard is not None else None
         t = time_grid(experiment)
         inputs = _Inputs(self, experiment)
         letfns = self.letfns
@@ -1389,6 +1425,13 @@ class _Compiled:
                 def rhs(tt, y):
                     s = _Scope(tt, y, params, inputs, letfns)
                     return [f(s) for f in derivs]
+
+                if guard is not None:
+                    plain, check = rhs, guard.check
+
+                    def rhs(tt, y):  # noqa: F811 - the guarded right-hand side
+                        check(deadline)
+                        return plain(tt, y)
 
                 ys = integrate(rhs, y0, t, options, max_step=max_step)
             else:
@@ -1452,14 +1495,22 @@ class FormulaGrammar:
     def check_dimensions(self, spec: ModelSpec) -> list[str]:
         return _check_dimensions(self._of(spec))
 
-    def compile(self, spec: ModelSpec, catalogue: Mapping[str, Mapping[str, Any]] | None = None) -> Simulator:
+    def compile(self, spec: ModelSpec, catalogue: Mapping[str, Mapping[str, Any]] | None = None, *,
+                timeout_s: float | None = None) -> Simulator:
         """A :class:`Simulator` for ``spec``. Its ``source_hash`` is a hash of the canonical form and the
-        schema, so equivalent texts share it and no Python source is involved."""
+        schema, so equivalent texts share it and no Python source is involved.
+
+        ``timeout_s`` bounds each simulation's wall-clock time: past it the integration raises
+        :class:`~autophys.simulator.SimulationTimeout` naming the structure and the limit. The guard is a
+        runtime limit, not part of the structure, so it does not enter ``source_hash``; the simulator's
+        ``timeout_guard`` attribute (``None`` without a limit) counts the timeouts.
+        """
         m = self._of(spec)
         compiled = _Compiled(m)
+        guard = _TimeoutGuard(m.name, timeout_s) if timeout_s is not None else None
 
         def simulate(params, experiment, options: SimOptions = FIT_OPTIONS):
-            return compiled.simulate(params, experiment, options)
+            return compiled.simulate(params, experiment, options, guard)
 
         experiments = {n: _validate_experiment(n, s) for n, s in (catalogue or {}).items()}
         sim = Simulator(
@@ -1473,6 +1524,7 @@ class FormulaGrammar:
         blob = f"{GRAMMAR_NAME}/{GRAMMAR_VERSION}:{_canonical(m)}\n" + json.dumps(sim.schema(), sort_keys=True,
                                                                                  default=str)
         sim._hash = "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
+        sim.timeout_guard = guard
         return sim
 
     def refinements(self, spec: ModelSpec) -> list[tuple[ModelSpec, str, float]]:

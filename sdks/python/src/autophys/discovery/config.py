@@ -28,6 +28,7 @@ Dict / TOML shape (every key optional except as noted; defaults shown)::
     openness_level = 3          # used by "fixed"
     structure_budget = 12.0     # used by "budgeted" and as the openness meter's limit
     score_starts = 2            # multistart count of each evidence fit
+    simulation_timeout_s = 20.0 # wall-clock limit of one simulation of a hypothesis (finite, > 0; always on)
     root = "model ...\\n..."      # grammar text or a bundled model name; absent = the project's simulator
     objective = "R*C"           # a ScalarObjective expression (designer "decision"); "none" = absent
     decision_space = { power = [1.0, 20.0] }
@@ -41,10 +42,13 @@ Dict / TOML shape (every key optional except as noted; defaults shown)::
 ``fixed-openness``, ``budgeted-openness``, ``posterior-predictive``) and the
 bench's key names ``candidates`` (= ``generator``) and ``openness``
 (= ``openness_level``), so ``autophys.discovery.bench`` configurations load as is.
+The bench's ``[discovery]`` section does not carry ``simulation_timeout_s``: bench
+runs use the default.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Callable, Mapping
 
@@ -62,6 +66,8 @@ ID_ALIASES: dict[str, dict[str, str]] = {
 KEY_ALIASES: dict[str, str] = {"candidates": "generator", "openness": "openness_level"}
 #: Keys that locate a run rather than configure it: accepted, never part of ``to_dict`` (the config hash).
 RUN_KEYS: tuple[str, ...] = ("memory_root", "evidence_dir")
+#: Wall-clock seconds one simulation of a hypothesis may take (improvement #19; ``to_dict`` omits the default).
+DEFAULT_SIMULATION_TIMEOUT_S = 20.0
 LIMIT_KINDS: tuple[str, ...] = ("steps", "simulations", "tokens", "experiment_hours", "alpha", "openness")
 
 #: Implementation names per seam (the first is the default unless the dataclass says otherwise).
@@ -124,6 +130,7 @@ class DiscoveryConfig:
     openness_level: int = 3
     structure_budget: float = 12.0
     score_starts: int = 2
+    simulation_timeout_s: float = DEFAULT_SIMULATION_TIMEOUT_S
     root: str | None = None
     objective: str | None = None
     decision_space: Mapping[str, tuple[float, float]] | None = field(default=None)
@@ -149,6 +156,11 @@ class DiscoveryConfig:
             raise DiscoveryError("discovery.structure_budget must be >= 0")
         if isinstance(self.score_starts, bool) or not isinstance(self.score_starts, int) or self.score_starts < 1:
             raise DiscoveryError("discovery.score_starts must be an integer >= 1")
+        t = self.simulation_timeout_s
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or not t > 0:
+            raise DiscoveryError("discovery.simulation_timeout_s must be a finite number of seconds > 0 "
+                                 "(there is always a limit)")
+        object.__setattr__(self, "simulation_timeout_s", float(t))
         _authorization(self.authorization, self.openness_level, self.structure_budget)
         if self.root is not None and not isinstance(self.root, str):
             raise DiscoveryError("discovery.root must be grammar text")
@@ -200,6 +212,8 @@ class DiscoveryConfig:
             out.pop(k)
         if self.limits is None:
             out.pop("limits")
+        if self.simulation_timeout_s == DEFAULT_SIMULATION_TIMEOUT_S:
+            out.pop("simulation_timeout_s")  # configs recorded before the guard existed keep their hash
         if self.decision_space is not None:
             out["decision_space"] = {k: [lo, hi] for k, (lo, hi) in sorted(self.decision_space.items())}
         return out

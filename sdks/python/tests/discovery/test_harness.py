@@ -246,6 +246,15 @@ def test_proposal_batch_respects_remaining_child_capacity(search, max_children):
     assert h.budget.spent("openness") == max_children
 
 
+@pytest.mark.parametrize("free", [None, ["C"]])
+def test_initial_working_model_has_the_simulation_timeout(free):
+    inv = investigation(MemoryStore(), simulation_timeout_s=7)
+    inv = Investigation(inv.project, inv.dataset, inv.runner, free=free)
+    assert inv.sim.timeout_guard is not None
+    assert inv.sim.timeout_guard.limit == 7
+    assert inv.sim.budget is inv.call_budget
+
+
 def test_proposal_spend_survives_missing_step(store):
     from autophys.discovery.types import BudgetExhausted
 
@@ -809,3 +818,76 @@ def test_outlook_uses_the_same_rank_criterion_and_recorded_inputs_after_resume(s
     assert again.proposal_outlook("pulse", again.sim.experiment("pulse"))[:2] == inv.proposal_outlook(
         "pulse", inv.sim.experiment("pulse"))[:2]
 
+
+def test_failed_adequacy_retries_and_blocks_stopping_live_and_after_resume(store, monkeypatch):
+    from autophys.simulator import SimulationTimeout
+
+    inv = investigation(store)
+    offset = _scored_offset(inv)
+    act(inv, "adopt", node_id=offset)
+    act(inv, "request_experiment", experiment="pulse")
+    assert act(inv, "test_claim", node_id=offset)["supported"]
+    h = inv.discovery
+    assert h.graph.node(offset).adequacy.passed
+
+    def timeout(*args, **kwargs):
+        raise SimulationTimeout("injected check timeout")
+
+    with monkeypatch.context() as m:
+        m.setattr(type(h.adequacy), "check", timeout)
+        rows = act(inv, "score_hypotheses")["scored"]
+        assert any(row["id"] == offset and row["adequacy_error"] for row in rows)
+    again = Investigation.resume(inv.project, store, inv.id, policy=ScriptedPolicy())
+    for current in (inv, again):
+        h = current.discovery
+        assert any("adequacy" in reason for reason in h.stop_reasons(offset, identified_ok=True))
+    assert offset in {row["id"] for row in act(again, "score_hypotheses")["scored"]}
+
+
+@pytest.mark.parametrize("event", ["scored", "adequacy", "verdict"])
+@pytest.mark.parametrize("failure", ["SimulationTimeout", "BudgetExhausted", "KeyboardInterrupt"])
+def test_interrupting_any_assessment_write_rolls_back_and_retries(store, monkeypatch, event, failure):
+    from dataclasses import replace
+    from autophys.discovery.harness import observation_id
+    from autophys.discovery.types import Adequacy, BudgetExhausted
+    from autophys.simulator import SimulationTimeout
+    from .test_graph import evidence
+
+    inv = investigation(store)
+    h = inv.discovery
+    root = h.root_id
+    initial = evidence(root, tuple(observation_id(o) for o in inv.dataset))
+    h.graph.attach_assessment(root, initial, Adequacy(root, True, 0.5, 0.5, "chi2", initial.observation_ids), None)
+    before = h.graph.node(root)
+    act(inv, "request_experiment", experiment="pulse")
+
+    def score(spec, sim, train, **kwargs):
+        return replace(initial, observation_ids=tuple(map(observation_id, train)), params={"C": 500.0, "R": 2.0})
+
+    def check(spec, sim, params, train, **kwargs):
+        return Adequacy(root, False, 1.0, 0.0, "chi2", tuple(map(observation_id, train)))
+
+    monkeypatch.setattr(h.scorer, "score", score)
+    monkeypatch.setattr(h.adequacy, "check", check)
+    method = "_append_locked" if isinstance(store, MemoryStore) else "_append_tx"
+    append = getattr(store, method)
+    error = {"SimulationTimeout": SimulationTimeout, "BudgetExhausted": BudgetExhausted,
+             "KeyboardInterrupt": KeyboardInterrupt}[failure]
+
+    def interrupt(*args, **kwargs):
+        record = append(*args, **kwargs)
+        if record.kind == "hypothesis" and record.payload["event"] == event:
+            raise error("interrupted after writing " + event)
+        return record
+
+    with monkeypatch.context() as m:
+        m.setattr(store, method, interrupt)
+        with pytest.raises(error):
+            act(inv, "score_hypotheses")
+    again = Investigation.resume(inv.project, store, inv.id, policy=ScriptedPolicy())
+    for current in (inv, again):
+        assert current.discovery.graph.node(root) == before
+        assert current.discovery.graph.verify()
+    monkeypatch.setattr(again.discovery.scorer, "score", score)
+    monkeypatch.setattr(again.discovery.adequacy, "check", check)
+    assert act(again, "score_hypotheses")["scored"][0]["status"] == "inadequate"
