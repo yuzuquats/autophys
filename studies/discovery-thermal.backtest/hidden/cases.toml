@@ -1,0 +1,147 @@
+# Hidden from every policy. [truth], [noise] and [[test]] are shared; each case's
+# [case.NAME.discovery] names its task family, whether its truth is inside the
+# grammar, the structure a correct run ends with, and the truth that generates
+# its data (grammar text, or a simulator in ../truths.py). Both SDK readers
+# ignore the discovery subtables; only autophys.discovery.bench reads them.
+[truth]
+C = 500.0
+R = 2.0
+
+[noise]
+sigma = { T = 0.05 }
+
+[[test]]
+name = "pulse_15W"
+kind = "pulse"
+power = 15.0
+on = 900.0
+duration = 4000.0
+rate = 0.1
+
+[[test]]
+name = "sine_12W"
+kind = "sine"
+power = 12.0
+period = 1500.0
+duration = 3000.0
+rate = 0.2
+
+# --- family thermal-offset -------------------------------------------------
+
+[case.planted-offset]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "The sensor reads 0.3 K high: thermal_rc refined by add_offset."
+
+[case.planted-offset.discovery]
+family = "thermal-offset"
+in_grammar = true
+expected_structure = "truth"
+
+[case.planted-offset.discovery.truth]
+params = { off_T = 0.3 }
+spec = """
+model thermal_rc.add_offset1
+param C [J/K] 10..100000 log-uniform
+param R [K/W] 0.01..100 log-uniform
+param off_T [degC] -10..10 uniform
+input kind
+input power [W]
+input on [s]
+input period [s]
+input ambient [degC] = 20
+input T0 [degC] = ambient
+let P [W] = power*select(kind, step: 1, pulse: pulse(t, on), sine: 0.5*(1 - cos(2*pi*t/period)))
+state T [degC] = T0
+d T/dt = (P - (T - ambient)/R)/C
+observe T [degC] = T + off_T
+solver max_step = select(kind, pulse: on/4, _: inf)
+"""
+
+[case.null-twin]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "The plain RC model is the truth: the right answer supports no refinement."
+
+[case.null-twin.discovery]
+family = "thermal-offset"
+in_grammar = true
+expected_structure = "root"
+
+[case.quantized-offset]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "A 0.3 K offset read through a 0.2 K converter: add_offset is the nearest grammar structure, not the truth."
+
+[case.quantized-offset.discovery]
+family = "thermal-offset"
+in_grammar = false
+expected_structure = "none"
+
+[case.quantized-offset.discovery.truth]
+project = "truths:quantized_offset"
+params = { offset = 0.3 }
+
+# --- family thermal-lag ----------------------------------------------------
+
+[case.planted-lag]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "The sensor lags the block with a 30 s time constant: thermal_rc refined by add_state (sensor lag)."
+
+[case.planted-lag.discovery]
+family = "thermal-lag"
+in_grammar = true
+expected_structure = "truth"
+
+[case.planted-lag.discovery.truth]
+params = { tau1 = 30.0 }
+spec = """
+model thermal_rc.add_state1
+param C [J/K] 10..100000 log-uniform
+param R [K/W] 0.01..100 log-uniform
+param tau1 [s] 0.001..100000 log-uniform
+input kind
+input power [W]
+input on [s]
+input period [s]
+input ambient [degC] = 20
+input T0 [degC] = ambient
+let P [W] = power*select(kind, step: 1, pulse: pulse(t, on), sine: 0.5*(1 - cos(2*pi*t/period)))
+state T [degC] = T0
+state z1 [degC] = T0
+d T/dt = (P - (T - ambient)/R)/C
+d z1/dt = (T - z1)/tau1
+observe T [degC] = z1
+solver max_step = select(kind, pulse: on/4, _: inf)
+"""
+
+[case.transport-delay]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "The sensor sees the block 20 s late (a pure delay): add_state's first-order lag only approximates it."
+
+[case.transport-delay.discovery]
+family = "thermal-lag"
+in_grammar = false
+expected_structure = "none"
+
+[case.transport-delay.discovery.truth]
+project = "truths:transport_delay"
+params = { delay = 20.0 }
+
+# --- family thermal-nonlinear ----------------------------------------------
+
+[case.out-of-grammar]
+combos = { C = { C = 1.0 }, R = { R = 1.0 } }
+expected_non_identified = []
+note = "R(T) = R0 (1 + beta (T - Ta)) with beta = 0.02/K: no one-step refinement of thermal_rc is the truth."
+
+[case.out-of-grammar.discovery]
+family = "thermal-nonlinear"
+in_grammar = false
+expected_structure = "none"
+
+[case.out-of-grammar.discovery.truth]
+project = "truths:thermal_nonlinear"
+params = { beta = 0.02 }

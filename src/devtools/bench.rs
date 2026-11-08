@@ -119,6 +119,7 @@ pub struct BenchRow {
     pub max_rel_error: f64,
     pub rel_errors: IndexMap<String, f64>,
     pub test_rmse: f64,
+    pub stale_estimate: bool,
     pub simulations: usize,
     pub wall_s: f64,
     pub experiments: usize,
@@ -136,7 +137,7 @@ impl BenchRow {
     /// `dataclasses.asdict(row)`; non-finite floats are marked (pyjson).
     pub fn to_value(&self) -> Value {
         let f = pyjson::float;
-        json!({
+        let mut row = json!({
             "case": self.case, "policy": self.policy, "seed": self.seed, "status": self.status,
             "max_rel_error": f(self.max_rel_error),
             "rel_errors": self.rel_errors.iter().map(|(k, v)| (k.clone(), f(*v))).collect::<serde_json::Map<_, _>>(),
@@ -147,7 +148,11 @@ impl BenchRow {
             "output_tokens": self.output_tokens, "cost_usd": self.cost_usd.map(f),
             "truth": self.truth,
             "example": autophys::backtest::reference_of(&self.case),
-        })
+        });
+        if self.stale_estimate {
+            row["stale_estimate"] = true.into();
+        }
+        row
     }
 }
 
@@ -164,6 +169,17 @@ impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+fn estimate_eligible(estimate_current: Option<bool>, stale_estimate: bool) -> bool {
+    estimate_current != Some(false) && !stale_estimate
+}
+
+fn row_estimate_eligible(row: &Value) -> bool {
+    estimate_eligible(
+        row["estimate_current"].as_bool(),
+        row["stale_estimate"] == true,
+    )
 }
 
 /// Run `policy` on `case` with `seed`. The investigation is written to
@@ -214,7 +230,8 @@ pub fn run_case(
         evaluator.reveal(&inv).map_err(|e| e.to_string())?;
     }
     let est = &out.estimate;
-    let rel = if est.is_empty() {
+    let eligible = estimate_eligible(inv.estimate_matches_model(), false);
+    let rel = if !eligible || est.is_empty() {
         IndexMap::new()
     } else {
         evaluator.relative_errors(est)
@@ -258,11 +275,11 @@ pub fn run_case(
         );
     }
     let calls = usage["calls"].as_u64().unwrap_or(0);
-    let test_rmse = if est.is_empty() {
+    let test_rmse = if !eligible || est.is_empty() {
         f64::NAN
     } else {
         evaluator
-            .test_rmse(&project.simulator, est)
+            .test_rmse(inv.sim(), est)
             .map_err(|e| e.to_string())?
     };
     let diagnosis_correct = evaluator.diagnosis_correct(&non_ids.iter().cloned().collect());
@@ -279,6 +296,7 @@ pub fn run_case(
         },
         rel_errors: rel,
         test_rmse,
+        stale_estimate: !eligible && !est.is_empty(),
         simulations: out.simulations,
         wall_s: wall,
         experiments: out.experiments,
@@ -424,6 +442,12 @@ pub fn summarize(rows: &[BenchRow]) -> Vec<Value> {
             .collect::<Vec<_>>()
             .join("/");
         let med = |f: &dyn Fn(&BenchRow) -> f64| median(rs.iter().map(|r| f(r)).collect());
+        let estimate_med = |f: &dyn Fn(&BenchRow) -> f64| {
+            median(rs.iter()
+                .filter(|r| estimate_eligible(None, r.stale_estimate))
+                .map(|r| f(r))
+                .collect())
+        };
         let cost = if rs.iter().any(|r| r.cost_usd.is_none()) {
             None
         } else {
@@ -441,8 +465,8 @@ pub fn summarize(rows: &[BenchRow]) -> Vec<Value> {
             .collect();
         out.push(json!({
             "case": case, "policy": policy, "truth": rs[0].truth, "seeds": rs.len(), "status": status,
-            "median_max_rel_error": pyjson::float(med(&|r| r.max_rel_error)),
-            "median_test_rmse": pyjson::float(med(&|r| r.test_rmse)),
+            "median_max_rel_error": pyjson::float(estimate_med(&|r| r.max_rel_error)),
+            "median_test_rmse": pyjson::float(estimate_med(&|r| r.test_rmse)),
             "median_simulations": med(&|r| r.simulations as f64),
             "median_wall_s": med(&|r| r.wall_s),
             "experiments": med(&|r| r.experiments as f64),
@@ -636,7 +660,8 @@ pub fn append_results(path: &Path, rows: &[BenchRow], model: Option<&str>) -> st
 pub fn passed(row: &Value) -> bool {
     let status_ok = matches!(row["status"].as_str(), Some("validated" | "inconclusive"));
     let diagnosis = row["diagnosis_correct"] == true;
-    let scored = row["rel_errors"].as_object().is_some_and(|m| !m.is_empty());
+    let scored = row_estimate_eligible(row)
+        && row["rel_errors"].as_object().is_some_and(|m| !m.is_empty());
     let error = num(&row["max_rel_error"]);
     status_ok && diagnosis && (!scored || (error.is_finite() && error <= 0.10))
 }
@@ -665,11 +690,16 @@ pub fn summarize_results(text: &str) -> Result<Vec<Value>, String> {
         .into_iter()
         .map(|((case, policy, model, truth), rows)| {
             let med = |k: &str| pyjson::float(median(rows.iter().map(|r| num(&r[k])).filter(|x| x.is_finite()).collect()));
+            let estimate_med = |k: &str| pyjson::float(median(rows.iter()
+                .filter(|r| row_estimate_eligible(r))
+                .map(|r| num(&r[k]))
+                .filter(|x| x.is_finite())
+                .collect()));
             let costs: Vec<f64> = rows.iter().filter_map(|r| r["cost_usd"].as_f64()).collect();
             json!({
                 "case": case, "policy": policy, "model": model, "truth": truth, "runs": rows.len(),
                 "passed": rows.iter().filter(|r| passed(r)).count(),
-                "median_max_rel_error": med("max_rel_error"), "median_test_rmse": med("test_rmse"),
+                "median_max_rel_error": estimate_med("max_rel_error"), "median_test_rmse": estimate_med("test_rmse"),
                 "median_steps": med("steps"), "median_experiments": med("experiments"),
                 "cost_usd": if costs.is_empty() { Value::Null } else { json!(costs.iter().sum::<f64>()) },
             })
@@ -860,6 +890,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn recorded_stale_estimates_do_not_enter_any_calibration_metric() {
+        let clean = json!({"case": "c", "policy": "scripted", "status": "inconclusive",
+                           "diagnosis_correct": true, "test_rmse": 2.0,
+                           "rel_errors": {"C": 0.05}, "max_rel_error": 0.05});
+        let mut stale = clean.clone();
+        stale["test_rmse"] = json!(1e9);
+        stale["max_rel_error"] = json!(1e9);
+        for flag in ["stale_estimate", "estimate_current"] {
+            let mut imported = stale.clone();
+            imported[flag] = json!(flag == "stale_estimate");
+            let text = format!("{}\n{}", clean, imported);
+            let summary = summarize_results(&text).unwrap();
+            assert_eq!(summary[0]["median_test_rmse"], 2.0);
+            assert_eq!(summary[0]["median_max_rel_error"], 0.05);
+            assert_eq!(summary[0]["runs"], 2);
+        }
+    }
 
     #[test]
     fn python_number_formats() {

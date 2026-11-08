@@ -19,7 +19,7 @@ discretisation error (the "inverse crime").
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -111,6 +111,8 @@ class CaseView:
     candidates: list[str] | None = None
     max_test_hours: float | None = None
     catalog: dict | None = None
+    #: The example's ``[discovery]`` (a plain dict; ``autophys.discovery.bench``), when it has one.
+    discovery: dict | None = None
 
 
 @dataclass
@@ -163,7 +165,8 @@ class Evaluator:
             raise ValueError("reveal requires an outcome")
         estimate = dict(out.estimate)
         quantities = []
-        report = investigation.sens if investigation.sens_fit == investigation.fit_id else None
+        report = (investigation.sens if investigation.fit_model == investigation.model
+                  and investigation._sensitivity_at_estimate() else None)
         for name, powers in self.combos.items():
             if not all(p in estimate for p in powers):
                 continue
@@ -247,16 +250,20 @@ def _build(
     combos: dict,
     expected: set,
     note: str,
+    truth_sim: Simulator | None = None,
 ) -> tuple[CaseView, Evaluator]:
+    """``truth_sim`` generates the data when the hidden system is not the model the view is told (a discovery
+    case); by default the view's own simulator does."""
+    gen = sim if truth_sim is None else truth_sim
     rng = np.random.default_rng([seed, 1])
     ds = Dataset()
     for e in train:
-        ds.add(observe(sim, truth, e, noise, rng, split="train", name=e if isinstance(e, str) else None))
+        ds.add(observe(gen, truth, e, noise, rng, split="train", name=e if isinstance(e, str) else None))
     for e in validation:
-        ds.add(observe(sim, truth, e, noise, rng, split="validation", name=e if isinstance(e, str) else e["name"]))
+        ds.add(observe(gen, truth, e, noise, rng, split="validation", name=e if isinstance(e, str) else e["name"]))
     test_rng = np.random.default_rng([seed, 2])
-    test_obs = [observe(sim, truth, e, NoiseModel(noise.sigma), test_rng, split="test", name=e["name"]) for e in test]
-    runner = SyntheticRunner(sim, truth, noise, seed=seed * 7919 + 3)
+    test_obs = [observe(gen, truth, e, NoiseModel(noise.sigma), test_rng, split="test", name=e["name"]) for e in test]
+    runner = SyntheticRunner(gen, truth, noise, seed=seed * 7919 + 3)
     view = CaseView(name, sim, ds, runner, max_experiments)
     ev = Evaluator(name, dict(truth), test_obs, combos, expected, note)
     return view, ev
@@ -418,11 +425,40 @@ def _reference_of(case_id: str) -> str | None:
     return reference_of(case_id)
 
 
-def run_case(case: str, policy: str, seed: int, store=None, **reason_options) -> BenchRow:
+def apply_arm(project, view, arm: str, arm_settings=None, arms=None, *, config=None) -> dict:
+    """Set ``project.discovery`` from the resolved run configuration or the case's ``[discovery]``.
+
+    ``bare`` (discovery disabled) leaves the existing action set: ``project.discovery`` is ``None``. Any
+    other arm needs lane E's ``DiscoveryConfig``; until it exists this raises ``ToolError``.
+    """
+    from .agent import ToolError
+    from .discovery.bench import BenchEnvironment
+
+    if config is None:
+        config = BenchEnvironment.arm_config(arm, {**(view.discovery or {}), **dict(arm_settings or {})}
+                                             if view.discovery is not None else None, arms)
+    if not config["enabled"]:
+        project.discovery = None
+        return config
+    try:
+        from .discovery.config import DiscoveryConfig
+    except ImportError:
+        raise ToolError("discovery config not available yet") from None
+    project.discovery = DiscoveryConfig.from_dict(config)  # accepts the bench's key names and implementation ids
+    return config
+
+
+def run_case(case: str, policy: str, seed: int, store=None, *, arm: str | None = None, arm_settings=None,
+             reasoner_wrapper=None, discovery_arms=None, arm_config=None, **reason_options) -> BenchRow:
     """One benchmark run: ``policy`` on synthetic ``case`` with ``seed``, scored by its evaluator.
 
     The ``autophys bench`` command runs the same investigation in Rust; ``autophys
     train eval`` (``train/sft/eval_heldout.py``) calls this function.
+
+    Bench hooks (``autophys.discovery.bench``): ``arm`` applies that arm's configuration to the project
+    (:func:`apply_arm`). The bench supplies the resolved ``arm_config``. Direct callers can supply
+    ``arm_settings`` and ``discovery_arms`` to resolve an arm over the case. ``reasoner_wrapper`` wraps
+    the policy's reasoner so the bench can record and meter it.
     """
     import time
     from .agent import Investigation, ReasonLanePolicy
@@ -434,7 +470,9 @@ def run_case(case: str, policy: str, seed: int, store=None, **reason_options) ->
     if workbook_path:
         from .workbook import WorkbookStore
         with WorkbookStore(workbook_path) as workbook:
-            return run_case(case, policy, seed, store=workbook, **reason_options)
+            return run_case(case, policy, seed, store=workbook, arm=arm, arm_settings=arm_settings,
+                            reasoner_wrapper=reasoner_wrapper, discovery_arms=discovery_arms,
+                            arm_config=arm_config, **reason_options)
     render_images = reason_options.pop("render_images", False)
     truth = reason_options.pop("truth", "fixed")
     if truth not in ("fixed", "drawn"):
@@ -443,6 +481,18 @@ def run_case(case: str, policy: str, seed: int, store=None, **reason_options) ->
     view, evaluator = _factory(case, drawn=truth == "drawn")(seed)
     initial_train = sum(1 for o in view.dataset if o.split == "train")
     project = case_project(view)
+    if arm is not None:
+        config = apply_arm(project, view, arm, arm_settings, discovery_arms, config=arm_config)
+        budgets = project.budgets
+        limits = config["limits"]
+        steps, simulations, hours = (limits[k] for k in ("steps", "simulations", "experiment_hours"))
+        project.budgets = replace(
+            budgets,
+            max_steps=budgets.max_steps if steps is None else min(budgets.max_steps, int(steps)),
+            max_simulations=budgets.max_simulations if simulations is None else min(budgets.max_simulations, int(simulations)),
+            max_test_hours=budgets.max_test_hours if hours is None else (
+                hours if budgets.max_test_hours is None else min(budgets.max_test_hours, hours)),
+        )
     if policy == "reason":
         selected_policy = POLICIES[policy](**reason_options)
     elif policy == "fake-reasoner" and reason_options.get("playbook"):
@@ -450,6 +500,8 @@ def run_case(case: str, policy: str, seed: int, store=None, **reason_options) ->
     else:
         selected_policy = POLICIES[policy]()
     selected_policy.render_images = render_images
+    if reasoner_wrapper is not None and getattr(selected_policy, "reasoner", None) is not None:
+        selected_policy.reasoner = reasoner_wrapper(selected_policy.reasoner)
     inv = Investigation(project, view.dataset, view.runner, policy=selected_policy, store=store or MemoryStore(), seed=seed,
                         title=f"bench {case} seed {seed}")
     t0 = time.perf_counter()
@@ -458,6 +510,7 @@ def run_case(case: str, policy: str, seed: int, store=None, **reason_options) ->
     if evaluator.truth:
         evaluator.reveal(inv)
     est = out.estimate
+    predictions_at = inv.working_estimate()
     rel = evaluator.relative_errors(est) if est else {}
     physical = set(view.simulator.param_names)
     non_ids = sorted(set(out.non_identified) & physical)
@@ -466,7 +519,7 @@ def run_case(case: str, policy: str, seed: int, store=None, **reason_options) ->
     return BenchRow(
         case=case, policy=policy, seed=seed, status=out.status, test_hours=inv.test_hours_used,
         max_rel_error=max(rel.values()) if rel else float("nan"), rel_errors=rel,
-        test_rmse=evaluator.test_rmse(view.simulator, est) if est else float("nan"),
+        test_rmse=evaluator.test_rmse(inv.sim, predictions_at) if predictions_at is not None else float("nan"),
         simulations=out.simulations, wall_s=wall, experiments=out.experiments, steps=out.steps,
         non_identified=non_ids, diagnosis_correct=evaluator.diagnosis_correct(set(non_ids)), requested=requested,
         **{**usage, "cost_usd": usage["cost_usd"] if usage["calls"] else None},

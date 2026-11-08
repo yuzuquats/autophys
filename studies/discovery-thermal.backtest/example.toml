@@ -1,0 +1,89 @@
+# A discovery backtest: the pre-registered A/B study's thermal family
+# (autophys.project.docs/content/discovery-harness.md, "Pre-registered study protocol").
+# This file is what the model is told: the root model and each case's starting data and budget.
+# hidden/cases.toml holds every case's truth (some outside the grammar); it is never shown to a policy.
+# Run it with autophys.discovery.bench.BenchEnvironment (Python only; see README.md).
+kind = "backtest"
+title = "Thermal discovery: find the structure the plain RC model is missing"
+summary = "The model is told thermal_rc; the hidden system may add a sensor offset, a sensor lag or a mechanism outside the grammar."
+languages = []
+
+[system]
+model = "thermal_rc"
+
+# The full discovery configuration. Bench arms override exactly one key of it.
+[discovery]
+enabled = true
+root = "thermal_rc"            # a bundled grammar model (or grammar text)
+alpha = 0.05
+max_children = 4
+openness = 3
+graph = "recorded"
+proposer = "grammar"
+evidence = "laplace"
+adequacy = "chi2"
+belief = "posterior-mass"
+claim = "e-process"
+candidates = "catalogue"
+designer = "disagreement"
+memory = "retrieval"
+search = "best-first"
+authorization = "fixed-openness"
+escalation = "never"
+objective = "none"
+
+# Equalised across arms. Supervisor-tier tokens count against the same meter.
+[discovery.limits]
+simulations = 200000
+tokens = 400000
+experiment_hours = 6.0
+steps = 60
+alpha = 0.05
+
+[[case]]
+name = "planted-offset"
+id = "discovery-thermal-planted-offset"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]
+
+[[case]]
+name = "planted-lag"
+id = "discovery-thermal-planted-lag"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]
+
+[[case]]
+name = "null-twin"
+id = "discovery-thermal-null-twin"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]
+
+[[case]]
+name = "out-of-grammar"
+id = "discovery-thermal-out-of-grammar"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]
+
+[[case]]
+name = "quantized-offset"
+id = "discovery-thermal-quantized-offset"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]
+
+[[case]]
+name = "transport-delay"
+id = "discovery-thermal-transport-delay"
+suite = false
+budget = { max_experiments = 3 }
+train = ["step_short"]
+validation = [{ name = "step_short_5W", kind = "step", power = 5.0, duration = 120.0, rate = 1.0 }]

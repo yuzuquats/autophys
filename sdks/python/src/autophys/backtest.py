@@ -118,6 +118,9 @@ class CaseSpec:
     note: str = ""
     source: str = "generator"
     test_datasets: list = field(default_factory=list)
+    #: ``[case.NAME.discovery]`` as a :class:`~autophys.discovery.bench.CaseTruth` (family, whether the truth is
+    #: in the grammar, the expected structure, the truth's spec or simulator); ``None`` when absent.
+    discovery: Any = None
 
 
 @dataclass
@@ -228,6 +231,8 @@ class Backtest:
     project: str | None = None
     prior: dict = field(default_factory=dict)
     datasets: list = field(default_factory=list)
+    #: ``[discovery]`` of ``example.toml`` (``autophys.discovery.bench.discovery_section``); ``None`` when absent.
+    discovery: dict | None = None
 
     @classmethod
     def parse(cls, name: str, scheme: str, source: str, example: str, hidden: str) -> "Backtest":
@@ -272,6 +277,11 @@ class Backtest:
             seen.add(d.name)
             if d.file and scheme == "builtin":
                 raise ValueError(f"{what}: dataset {d.name}: a built-in backtest fetches data by url (EX-7)")
+        discovery = None
+        if "discovery" in ex:
+            from .discovery.bench import discovery_section
+
+            discovery = discovery_section(ex["discovery"], f"{what} [discovery]")
         hidden_cases = hid.get("case") or {}
         cases: list[CaseSpec] = []
         for c in ex.get("case") or []:
@@ -326,7 +336,7 @@ class Backtest:
                 train=train, validation=validation, source=source_kind, test_datasets=test_datasets,
                 bias=_numbers(h.get("bias", {}), f"{cw} bias"), missing=h.get("missing", 0.0),
                 combos=combos, expected_non_identified=set(h.get("expected_non_identified", [])),
-                note=h.get("note", ""),
+                note=h.get("note", ""), discovery=_case_discovery(h.get("discovery"), case_name, cw, source_kind),
             ))
         if not cases:
             raise ValueError(f"{what}: no [[case]]")
@@ -334,7 +344,7 @@ class Backtest:
         if extra:
             raise ValueError(f"{what}: hidden [case.{extra}] has no [[case]] in example.toml")
         return cls(name, scheme, source, ex["title"], ex["summary"], model, setup_hours, cases, truth, sigma, test,
-                   project=project, prior=prior, datasets=datasets)
+                   project=project, prior=prior, datasets=datasets, discovery=discovery)
 
     @classmethod
     def builtin(cls, name: str) -> "Backtest":
@@ -375,6 +385,36 @@ class Backtest:
         if self.source not in sys.path:
             sys.path.insert(0, self.source)
         return load_project(self.project).simulator
+
+    def truth_simulator(self, case: CaseSpec):
+        """The simulator that generates ``case``'s data: the case's discovery truth when it declares one
+        (grammar text compiled with the example's catalogue, or a simulator in the example's folder), else
+        :meth:`simulator`. The view always gets :meth:`simulator`: the model the policy is told."""
+        told = self.simulator()
+        truth = case.discovery
+        if truth is None or (truth.spec is None and truth.project is None):
+            return told
+        if truth.spec is not None:
+            from .discovery.grammar import FormulaGrammar
+
+            g = FormulaGrammar()
+            return g.compile(g.parse(truth.spec), catalogue=told.experiments)
+        if self.scheme != "path":
+            raise ValueError(f"case {case.id}: a truth simulator lives in an example folder (EX-6)")
+        return _folder_simulator(Path(self.source), truth.project)
+
+    def truth_params(self, case: CaseSpec, seed: int, drawn: bool = False, sim=None) -> dict:
+        """:meth:`truth_for` plus the case's discovery ``params``, restricted to the truth simulator's parameters."""
+        base = self.truth_for(seed, drawn)
+        if case.discovery is None or (case.discovery.spec is None and case.discovery.project is None):
+            return base
+        sim = sim or self.truth_simulator(case)
+        merged = {**base, **case.discovery.params}
+        missing = [p for p in sim.params if p not in merged]
+        if missing:
+            raise ValueError(f"case {case.id}: the truth simulator needs {', '.join(missing)}, which neither [truth] "
+                             f"nor [case.{case.name}.discovery.truth] params gives")
+        return {k: merged[k] for k in sim.params}
 
     def truth_for(self, seed: int, drawn: bool = False) -> dict:
         """The fixed ``[truth]``, or ``[prior]`` parameters drawn in ``[truth]`` order from ``default_rng([seed, 3])``."""
@@ -503,18 +543,65 @@ class Backtest:
                             for d in menu}
             ev = Evaluator(case.id, dict(self.truth), [self.recorded(n, "test") for n in case.test_datasets],
                            {k: dict(v) for k, v in case.combos.items()}, set(case.expected_non_identified), case.note)
+            view.discovery = None if self.discovery is None else dict(self.discovery)
             return view, ev
         noise = NoiseModel(dict(self.sigma), dict(case.bias) if bias is None else bias,
                            case.missing if missing is None else missing)
-        view, ev = _build(case.id, sim, self.truth_for(seed, drawn), noise, seed,
+        truth_sim = self.truth_simulator(case) if case.discovery is not None else None
+        truth = self.truth_for(seed, drawn) if truth_sim is None else self.truth_params(case, seed, drawn, truth_sim)
+        view, ev = _build(case.id, sim, truth, noise, seed,
                           train=list(case.train), validation=list(case.validation), test=list(self.test),
                           max_experiments=budget,
                           combos={k: dict(v) for k, v in case.combos.items()},
-                          expected=set(case.expected_non_identified), note=case.note)
+                          expected=set(case.expected_non_identified), note=case.note,
+                          **({} if truth_sim is None or truth_sim is sim else {"truth_sim": truth_sim}))
         view.max_test_hours = case.max_test_hours
+        # Public: example.toml's [discovery]. The case's discovery truth stays hidden (on the CaseSpec only).
+        view.discovery = None if self.discovery is None else dict(self.discovery)
         if self.setup_hours is not None:
             view.catalog = {n: {"max_runs": None, "cost_hours": cost(e)} for n, e in sim.experiments.items()}
         return view, ev
+
+
+def _case_discovery(raw, case_name: str, what: str, source_kind: str):
+    """``[case.NAME.discovery]`` (``autophys.discovery.bench.case_discovery``); ``None`` when absent."""
+    if raw is None:
+        return None
+    from .discovery.bench import case_discovery
+
+    truth = case_discovery(raw, case_name, f"{what} [case.{case_name}.discovery]")
+    if source_kind != "generator" and (truth.spec is not None or truth.project is not None):
+        raise ValueError(f"{what}: a dataset case replays its recordings; it declares no truth simulator")
+    return truth
+
+
+def _folder_simulator(folder: Path, ref: str):
+    """``module:attr`` from ``folder/module.py``, imported under a name unique to the folder (a trusted lab
+    module, as ``[system] project`` is; EX-6), so two examples' ``truths.py`` never collide."""
+    import importlib.util
+
+    from .project import Project
+    from .simulator import Simulator
+
+    module, _, attr = ref.partition(":")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", module) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", attr):
+        raise ValueError(f'{ref!r}: a truth simulator is "module:attr" naming module.py in the example folder')
+    path = folder / f"{module}.py"
+    key = "autophys_backtest_truth_" + hashlib.sha256(str(path.resolve()).encode()).hexdigest()[:16]
+    mod = sys.modules.get(key)
+    if mod is None:
+        spec = importlib.util.spec_from_file_location(key, path)
+        if spec is None or spec.loader is None or not path.is_file():
+            raise ValueError(f"{ref!r}: no {path}")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[key] = mod
+        spec.loader.exec_module(mod)
+    obj = getattr(mod, attr, None)
+    if isinstance(obj, Project):
+        obj = obj.simulator
+    if not isinstance(obj, Simulator):
+        raise ValueError(f"{ref!r} is not a Simulator or Project")
+    return obj
 
 
 def builtins() -> list[Backtest]:

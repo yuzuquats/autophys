@@ -450,6 +450,11 @@ impl Investigation {
     fn record_measurement(&self, o: &Observation) -> crate::Result<()> {
         self.write("measurement",json!({"version":self.dataset.version,"digest":self.dataset.digest(),"observation":o.to_dict()}))
     }
+    /// Whether the logged estimate belongs to the selected simulator.
+    pub fn estimate_matches_model(&self) -> Option<bool> {
+        self.fit_model.as_ref().map(|model| model == &self.model)
+    }
+
     pub fn sim(&self) -> &FunctionSimulator {
         &self.variants[&self.model]
     }
