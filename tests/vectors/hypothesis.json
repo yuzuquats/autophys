@@ -1,0 +1,3414 @@
+{
+ "schema": 0,
+ "about": "Shared hypothesis-record vectors: Python (sdks/python/tests/discovery/test_graph.py) and Rust (sdks/rust/src/validate/hypothesis.rs) must agree. shape: one payload through payload_shape; sequences: a fold over one investigation's events. error null = accepted; invalid errors compare the field path, conflicts compare the exact message.",
+ "shape": [
+  {
+   "name": "missing event",
+   "payload": {
+    "schema": 0,
+    "node_id": "n1"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.event"
+   }
+  },
+  {
+   "name": "unknown event",
+   "payload": {
+    "schema": 0,
+    "event": "scored_maybe",
+    "node_id": "n1"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.event"
+   }
+  },
+  {
+   "name": "schema 1",
+   "payload": {
+    "schema": 1,
+    "event": "exposed",
+    "node_id": "n1",
+    "purpose": "fit",
+    "observation_ids": []
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.schema"
+   }
+  },
+  {
+   "name": "schema float",
+   "payload": {
+    "schema": 0.0,
+    "event": "exposed",
+    "node_id": "n1",
+    "purpose": "fit",
+    "observation_ids": []
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.schema"
+   }
+  },
+  {
+   "name": "schema missing",
+   "payload": {
+    "event": "retired",
+    "node_id": "n1",
+    "reason": ""
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.schema"
+   }
+  },
+  {
+   "name": "node_id missing",
+   "payload": {
+    "schema": 0,
+    "event": "retired",
+    "reason": ""
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.node_id"
+   }
+  },
+  {
+   "name": "node_id bad chars",
+   "payload": {
+    "schema": 0,
+    "event": "retired",
+    "node_id": "a b",
+    "reason": ""
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.node_id"
+   }
+  },
+  {
+   "name": "proposed ok",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "0427c411078239ed98b13754d79aec10",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "move": "structure",
+    "spec": {
+     "text": "model cB",
+     "canonical": "cB",
+     "name": "cB",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10",
+     "88d6fdbe7a5e38ff71488fc3efe2fc56"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": null
+  },
+  {
+   "name": "proposed bad move",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "leap",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.move"
+   }
+  },
+  {
+   "name": "proposed no spec",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.spec"
+   }
+  },
+  {
+   "name": "proposed empty canonical",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.spec.canonical"
+   }
+  },
+  {
+   "name": "proposed param name type",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      1
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.spec.param_names[0]"
+   }
+  },
+  {
+   "name": "proposed sibling missing self",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "0427c411078239ed98b13754d79aec10"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.sibling_set"
+   }
+  },
+  {
+   "name": "proposed sibling repeated",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95",
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.sibling_set"
+   }
+  },
+  {
+   "name": "proposed sibling bad id",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95",
+     "x y"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.sibling_set[1]"
+   }
+  },
+  {
+   "name": "proposed no rationale",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": null,
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.rationale"
+   }
+  },
+  {
+   "name": "proposed bad parent",
+   "payload": {
+    "schema": 0,
+    "event": "proposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "parent_id": "",
+    "move": "structure",
+    "spec": {
+     "text": "model cA",
+     "canonical": "cA",
+     "name": "cA",
+     "param_names": [
+      "k"
+     ]
+    },
+    "sibling_set": [
+     "999c2d52dd845a30a22bae4907e74d95"
+    ],
+    "proposer_id": "g",
+    "rationale": "",
+    "production": "add_term"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.parent_id"
+   }
+  },
+  {
+   "name": "rejected ok",
+   "payload": {
+    "schema": 0,
+    "event": "rejected",
+    "parent_id": null,
+    "raw_hash": "h",
+    "reason": "parse",
+    "proposer_id": "r"
+   },
+   "error": null
+  },
+  {
+   "name": "rejected no reason",
+   "payload": {
+    "schema": 0,
+    "event": "rejected",
+    "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+    "raw_hash": "h",
+    "proposer_id": "r"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.reason"
+   }
+  },
+  {
+   "name": "registered alpha high",
+   "payload": {
+    "schema": 0,
+    "event": "registered",
+    "node_id": "n1",
+    "null_id": null,
+    "alpha_share": 1.5
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.alpha_share"
+   }
+  },
+  {
+   "name": "registered alpha bool",
+   "payload": {
+    "schema": 0,
+    "event": "registered",
+    "node_id": "n1",
+    "null_id": null,
+    "alpha_share": true
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.alpha_share"
+   }
+  },
+  {
+   "name": "exposed bad purpose",
+   "payload": {
+    "schema": 0,
+    "event": "exposed",
+    "node_id": "n1",
+    "purpose": "peek",
+    "observation_ids": []
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.purpose"
+   }
+  },
+  {
+   "name": "exposed empty id",
+   "payload": {
+    "schema": 0,
+    "event": "exposed",
+    "node_id": "n1",
+    "purpose": "fit",
+    "observation_ids": [
+     "x",
+     ""
+    ]
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.observation_ids[1]"
+   }
+  },
+  {
+   "name": "exposed ids not array",
+   "payload": {
+    "schema": 0,
+    "event": "exposed",
+    "node_id": "n1",
+    "purpose": "fit",
+    "observation_ids": "x"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.observation_ids"
+   }
+  },
+  {
+   "name": "scored ok",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "scored float count",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1.0,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.n_params"
+   }
+  },
+  {
+   "name": "scored negative count",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": -1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.n_obs"
+   }
+  },
+  {
+   "name": "scored null evidence",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": null,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.log_evidence"
+   }
+  },
+  {
+   "name": "scored param text",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": "x"
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.params.k"
+   }
+  },
+  {
+   "name": "scored seed float",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": 1.5,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.provenance.seed"
+   }
+  },
+  {
+   "name": "scored seed null ok",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "scorer_version": "1",
+     "seed": null,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "scored no scorer version",
+   "payload": {
+    "schema": 0,
+    "event": "scored",
+    "node_id": "n1",
+    "log_evidence": -2.5,
+    "log_likelihood": -1.5,
+    "chi2_per_n": 1.0,
+    "n_params": 1,
+    "n_obs": 1,
+    "params": {
+     "k": 0.5
+    },
+    "provenance": {
+     "scorer_id": "bic",
+     "seed": 3,
+     "observation_ids": [
+      "x"
+     ],
+     "fit_hash": ""
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.provenance.scorer_version"
+   }
+  },
+  {
+   "name": "adequacy passed int",
+   "payload": {
+    "schema": 0,
+    "event": "adequacy",
+    "node_id": "n1",
+    "checker_id": "chi2",
+    "passed": 1,
+    "statistic": 1.0,
+    "p_value": 0.5,
+    "observation_ids": [],
+    "score_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.passed"
+   }
+  },
+  {
+   "name": "adequacy ok",
+   "payload": {
+    "schema": 0,
+    "event": "adequacy",
+    "node_id": "n1",
+    "checker_id": "chi2",
+    "passed": false,
+    "statistic": 1,
+    "p_value": 0.5,
+    "observation_ids": [
+     "x"
+    ],
+    "score_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "error": null
+  },
+  {
+   "name": "claim negative e",
+   "payload": {
+    "schema": 0,
+    "event": "claim_tested",
+    "node_id": "n1",
+    "rule_id": "eprocess",
+    "rule_version": "1",
+    "null_id": null,
+    "e_value": -1.0,
+    "alpha_spent": 0.01,
+    "observation_ids": [
+     "x"
+    ]
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.e_value"
+   }
+  },
+  {
+   "name": "claim repeats an observation within one batch",
+   "payload": {
+    "schema": 0,
+    "event": "claim_tested",
+    "node_id": "n1",
+    "rule_id": "eprocess",
+    "rule_version": "1",
+    "null_id": null,
+    "e_value": 12.0,
+    "alpha_spent": 0.01,
+    "observation_ids": [
+     "x",
+     "x"
+    ]
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.observation_ids"
+   }
+  },
+  {
+   "name": "claim ok",
+   "payload": {
+    "schema": 0,
+    "event": "claim_tested",
+    "node_id": "n1",
+    "rule_id": "eprocess",
+    "rule_version": "1",
+    "null_id": null,
+    "e_value": 12.0,
+    "alpha_spent": 0.01,
+    "observation_ids": []
+   },
+   "error": null
+  },
+  {
+   "name": "adopted ok",
+   "payload": {
+    "schema": 0,
+    "event": "adopted",
+    "node_id": "n1",
+    "params": {
+     "k": 1.0
+    },
+    "bounds": {
+     "k": [
+      0.1,
+      2
+     ]
+    },
+    "previous": null
+   },
+   "error": null
+  },
+  {
+   "name": "adopted reversed bounds",
+   "payload": {
+    "schema": 0,
+    "event": "adopted",
+    "node_id": "n1",
+    "params": {},
+    "bounds": {
+     "k": [
+      2,
+      1
+     ]
+    },
+    "previous": null
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.bounds.k"
+   }
+  },
+  {
+   "name": "adopted short bounds",
+   "payload": {
+    "schema": 0,
+    "event": "adopted",
+    "node_id": "n1",
+    "params": {},
+    "bounds": {
+     "k": [
+      1
+     ]
+    },
+    "previous": null
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.bounds.k"
+   }
+  },
+  {
+   "name": "adopted bad previous",
+   "payload": {
+    "schema": 0,
+    "event": "adopted",
+    "node_id": "n1",
+    "params": {},
+    "bounds": {},
+    "previous": "a b"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.previous"
+   }
+  },
+  {
+   "name": "verdict adopted status",
+   "payload": {
+    "schema": 0,
+    "event": "verdict",
+    "node_id": "n1",
+    "status": "adopted",
+    "reason": "r",
+    "inputs_hash": "abababababababababababababababababababababababababababababababab"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.status"
+   }
+  },
+  {
+   "name": "verdict upper hash",
+   "payload": {
+    "schema": 0,
+    "event": "verdict",
+    "node_id": "n1",
+    "status": "refuted",
+    "reason": "r",
+    "inputs_hash": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.inputs_hash"
+   }
+  },
+  {
+   "name": "retired ok",
+   "payload": {
+    "schema": 0,
+    "event": "retired",
+    "node_id": "n1",
+    "reason": ""
+   },
+   "error": null
+  },
+  {
+   "name": "retired reason missing",
+   "payload": {
+    "schema": 0,
+    "event": "retired",
+    "node_id": "n1"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.reason"
+   }
+  },
+  {
+   "name": "spent simulation",
+   "payload": {
+    "schema": 0,
+    "event": "spent",
+    "resource": "simulations",
+    "amount": 1,
+    "by": "simulation"
+   },
+   "error": null
+  },
+  {
+   "name": "invalid spent resource",
+   "payload": {
+    "schema": 0,
+    "event": "spent",
+    "resource": "alpha",
+    "amount": 1,
+    "by": "simulation"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.resource"
+   }
+  },
+  {
+   "name": "invalid spent amount",
+   "payload": {
+    "schema": 0,
+    "event": "spent",
+    "resource": "simulations",
+    "amount": 0,
+    "by": "simulation"
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.amount"
+   }
+  },
+  {
+   "name": "invalid exposure scope",
+   "payload": {
+    "schema": 0,
+    "event": "exposed",
+    "node_id": "999c2d52dd845a30a22bae4907e74d95",
+    "purpose": "design",
+    "observation_ids": [
+     "x3"
+    ],
+    "shared": 1
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.shared"
+   }
+  },
+  {
+   "name": "diagnostic at a recorded dataset version",
+   "payload": {
+    "schema": 0,
+    "event": "diagnostic",
+    "name": "sensitivity",
+    "dataset_version": 1,
+    "value": {
+     "model": "incumbent:abcd",
+     "fit_id": 1,
+     "params": {
+      "p": 1.0
+     },
+     "noise_scale": 1.0
+    }
+   },
+   "error": null
+  },
+  {
+   "name": "diagnostic with an invalid version",
+   "payload": {
+    "schema": 0,
+    "event": "diagnostic",
+    "name": "sensitivity",
+    "dataset_version": -1,
+    "value": {
+     "model": "incumbent:abcd",
+     "fit_id": 1,
+     "params": {
+      "p": 1.0
+     },
+     "noise_scale": 1.0
+    }
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.dataset_version"
+   }
+  },
+  {
+   "name": "diagnostic without an object",
+   "payload": {
+    "schema": 0,
+    "event": "diagnostic",
+    "name": "sensitivity",
+    "dataset_version": 1,
+    "value": []
+   },
+   "error": {
+    "code": "invalid",
+    "path": "payload.value"
+   }
+  }
+ ],
+ "sequences": [
+  {
+   "name": "legal life",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "fit",
+     "observation_ids": [
+      "x1"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x1"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {
+      "k": 0.5
+     },
+     "bounds": {
+      "k": [
+       0.1,
+       1
+      ]
+     },
+     "previous": null
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cC",
+      "canonical": "cC",
+      "name": "cC",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "purpose": "facts",
+     "observation_ids": [
+      "x2"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x4"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x3"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "status": "supported",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "retired",
+     "node_id": "88d6fdbe7a5e38ff71488fc3efe2fc56",
+     "reason": "budget"
+    },
+    {
+     "schema": 0,
+     "event": "rejected",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "raw_hash": "h",
+     "reason": "parse",
+     "proposer_id": "r"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "duplicate node",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 already exists"
+   }
+  },
+  {
+   "name": "duplicate canonical",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "153ee8178de599600cc353569e27a9b2",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "153ee8178de599600cc353569e27a9b2"
+     ],
+     "proposer_id": "other",
+     "rationale": "",
+     "production": "add_term"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "canonical spec is already node 999c2d52dd845a30a22bae4907e74d95"
+   }
+  },
+  {
+   "name": "not content addressed",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "deadbeef",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "deadbeef"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node_id deadbeef is not the content address 999c2d52dd845a30a22bae4907e74d95"
+   }
+  },
+  {
+   "name": "unknown parent",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "efee981651af4c2821d41d2c91cf72a7",
+     "parent_id": "ghost",
+     "move": "structure",
+     "spec": {
+      "text": "model cX",
+      "canonical": "cX",
+      "name": "cX",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "efee981651af4c2821d41d2c91cf72a7"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "unknown node ghost"
+   }
+  },
+  {
+   "name": "unknown node",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "ghost",
+     "purpose": "fit",
+     "observation_ids": [
+      "x"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "unknown node ghost"
+   }
+  },
+  {
+   "name": "illegal transition",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "status": "supported",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is proposed; supported is not allowed"
+   }
+  },
+  {
+   "name": "terminal",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "status": "refuted",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "retired",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "reason": ""
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is refuted; retired is not allowed"
+   }
+  },
+  {
+   "name": "claim unregistered",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 0427c411078239ed98b13754d79aec10 is not registered"
+   }
+  },
+  {
+   "name": "claim wrong null",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": null,
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "claim null none is not the registered null 999c2d52dd845a30a22bae4907e74d95"
+   }
+  },
+  {
+   "name": "stale for proposer",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "fit",
+     "observation_ids": [
+      "x1"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x0",
+      "x1"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation x1 is not fresh for node 0427c411078239ed98b13754d79aec10"
+   }
+  },
+  {
+   "name": "fresh after proposal",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "fit",
+     "observation_ids": [
+      "x9"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x9"
+     ]
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "grandparent inputs",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "propose",
+     "observation_ids": [
+      "x1"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "e97cdcebe6a2550d23538361eb9de61e",
+     "parent_id": "0427c411078239ed98b13754d79aec10",
+     "move": "refit",
+     "spec": {
+      "text": "model cD",
+      "canonical": "cD",
+      "name": "cD",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "e97cdcebe6a2550d23538361eb9de61e"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "e97cdcebe6a2550d23538361eb9de61e",
+     "null_id": "0427c411078239ed98b13754d79aec10",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "e97cdcebe6a2550d23538361eb9de61e",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "0427c411078239ed98b13754d79aec10",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x1"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation x1 is not fresh for node e97cdcebe6a2550d23538361eb9de61e"
+   }
+  },
+  {
+   "name": "scored data is not fresh",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x5"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x5"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation x5 is not fresh for node 0427c411078239ed98b13754d79aec10"
+   }
+  },
+  {
+   "name": "claimed data is not fresh twice",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x6"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x6"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation x6 is not fresh for node 0427c411078239ed98b13754d79aec10"
+   }
+  },
+  {
+   "name": "previous mismatch",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": "ghost"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "previous incumbent is none, not ghost"
+   }
+  },
+  {
+   "name": "adopt unscored",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": null
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is proposed; adopted is not allowed"
+   }
+  },
+  {
+   "name": "adopt the incumbent again",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": null
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "status": "scored",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": "999c2d52dd845a30a22bae4907e74d95"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is already the incumbent"
+   }
+  },
+  {
+   "name": "handoff",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cE",
+      "canonical": "cE",
+      "name": "cE",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "a7654320cc42113f3165bd61471739db"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "y"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": null
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "params": {},
+     "bounds": {},
+     "previous": "999c2d52dd845a30a22bae4907e74d95"
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "status": "supported",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "refuted incumbent clears",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "params": {},
+     "bounds": {},
+     "previous": null
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "status": "refuted",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cE",
+      "canonical": "cE",
+      "name": "cE",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "a7654320cc42113f3165bd61471739db"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "y"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adopted",
+     "node_id": "a7654320cc42113f3165bd61471739db",
+     "params": {},
+     "bounds": {},
+     "previous": "999c2d52dd845a30a22bae4907e74d95"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "previous incumbent is none, not 999c2d52dd845a30a22bae4907e74d95"
+   }
+  },
+  {
+   "name": "double registration",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 0427c411078239ed98b13754d79aec10 is already registered"
+   }
+  },
+  {
+   "name": "late registration",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "null_id": null,
+     "alpha_share": 0.025
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is scored; registration happens while proposed"
+   }
+  },
+  {
+   "name": "own null",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 cannot be its own null"
+   }
+  },
+  {
+   "name": "unknown null",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "null_id": "ghost",
+     "alpha_share": 0.025
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "unknown node ghost"
+   }
+  },
+  {
+   "name": "score retired",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "retired",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "reason": ""
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "node 999c2d52dd845a30a22bae4907e74d95 is retired; scored is not allowed"
+   }
+  },
+  {
+   "name": "rejected unknown parent",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "rejected",
+     "parent_id": "ghost",
+     "raw_hash": "h",
+     "reason": "r",
+     "proposer_id": "p"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "unknown node ghost"
+   }
+  },
+  {
+   "name": "rescore keeps supported",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 1,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "y"
+     ]
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "status": "supported",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "log_evidence": -2.5,
+     "log_likelihood": -1.5,
+     "chi2_per_n": 1.0,
+     "n_params": 1,
+     "n_obs": 2,
+     "params": {
+      "k": 0.5
+     },
+     "provenance": {
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "seed": 3,
+      "observation_ids": [
+       "x",
+       "y"
+      ],
+      "fit_hash": ""
+     }
+    },
+    {
+     "schema": 0,
+     "event": "verdict",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "status": "refuted",
+     "reason": "r",
+     "inputs_hash": "abababababababababababababababababababababababababababababababab"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "a shared exposure on another node blocks a claim",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "design",
+     "observation_ids": [
+      "x3"
+     ],
+     "shared": true
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "e_value": 12.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "x3"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation x3 is not fresh for node 0427c411078239ed98b13754d79aec10"
+   }
+  },
+  {
+   "name": "spent is independent of hypothesis state",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "spent",
+     "resource": "simulations",
+     "amount": 1,
+     "by": "simulation"
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "adequacy binds to the scored parameters and observation multiset",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "n_obs": 3,
+     "n_params": 1,
+     "log_evidence": -1.0,
+     "log_likelihood": -0.5,
+     "chi2_per_n": 1.25,
+     "params": {
+      "k": 0.3
+     },
+     "provenance": {
+      "observation_ids": [
+       "train:a",
+       "train:b",
+       "train:a"
+      ],
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "fit_hash": "fit",
+      "seed": 1
+     }
+    },
+    {
+     "schema": 0,
+     "event": "diagnostic",
+     "name": "sensitivity",
+     "dataset_version": 1,
+     "value": {
+      "model": "incumbent:abcd",
+      "fit_id": 1,
+      "params": {
+       "p": 1.0
+      },
+      "noise_scale": 1.0
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adequacy",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "passed": true,
+     "p_value": 0.99,
+     "statistic": 0.05,
+     "checker_id": "chi2",
+     "observation_ids": [
+      "train:b",
+      "train:a",
+      "train:a"
+     ],
+     "score_hash": "06980f18582165e653778d63249667bb61557967bf5016e98493323e7e8788db"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "adequacy cannot lose multiplicity",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "n_obs": 3,
+     "n_params": 1,
+     "log_evidence": -1.0,
+     "log_likelihood": -0.5,
+     "chi2_per_n": 1.25,
+     "params": {
+      "k": 0.3
+     },
+     "provenance": {
+      "observation_ids": [
+       "train:a",
+       "train:b",
+       "train:a"
+      ],
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "fit_hash": "fit",
+      "seed": 1
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adequacy",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "passed": true,
+     "p_value": 0.99,
+     "statistic": 0.05,
+     "checker_id": "chi2",
+     "observation_ids": [
+      "train:b",
+      "train:a"
+     ],
+     "score_hash": "06980f18582165e653778d63249667bb61557967bf5016e98493323e7e8788db"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "adequacy for node 999c2d52dd845a30a22bae4907e74d95 does not match current evidence"
+   }
+  },
+  {
+   "name": "adequacy from a superseded fit cannot be reattached on the same observations",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "n_obs": 3,
+     "n_params": 1,
+     "log_evidence": -1.0,
+     "log_likelihood": -0.5,
+     "chi2_per_n": 1.25,
+     "params": {
+      "k": 0.3
+     },
+     "provenance": {
+      "observation_ids": [
+       "train:a",
+       "train:b",
+       "train:a"
+      ],
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "fit_hash": "fit",
+      "seed": 1
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adequacy",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "passed": true,
+     "p_value": 0.99,
+     "statistic": 0.05,
+     "checker_id": "chi2",
+     "observation_ids": [
+      "train:b",
+      "train:a",
+      "train:a"
+     ],
+     "score_hash": "06980f18582165e653778d63249667bb61557967bf5016e98493323e7e8788db"
+    },
+    {
+     "schema": 0,
+     "event": "scored",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "n_obs": 3,
+     "n_params": 1,
+     "log_evidence": -1.0,
+     "log_likelihood": -0.5,
+     "chi2_per_n": 1.25,
+     "params": {
+      "k": 0.4
+     },
+     "provenance": {
+      "observation_ids": [
+       "train:a",
+       "train:b",
+       "train:a"
+      ],
+      "scorer_id": "bic",
+      "scorer_version": "1",
+      "fit_hash": "fit",
+      "seed": 1
+     }
+    },
+    {
+     "schema": 0,
+     "event": "adequacy",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "passed": true,
+     "p_value": 0.99,
+     "statistic": 0.05,
+     "checker_id": "chi2",
+     "observation_ids": [
+      "train:b",
+      "train:a",
+      "train:a"
+     ],
+     "score_hash": "06980f18582165e653778d63249667bb61557967bf5016e98493323e7e8788db"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "adequacy for node 999c2d52dd845a30a22bae4907e74d95 does not match current evidence"
+   }
+  },
+  {
+   "name": "no adequacy without evidence",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "adequacy",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "passed": true,
+     "p_value": 0.99,
+     "statistic": 0.05,
+     "checker_id": "chi2",
+     "observation_ids": [
+      "train:b",
+      "train:a",
+      "train:a"
+     ],
+     "score_hash": "06980f18582165e653778d63249667bb61557967bf5016e98493323e7e8788db"
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "adequacy for node 999c2d52dd845a30a22bae4907e74d95 does not match current evidence"
+   }
+  },
+  {
+   "name": "the same pulse content cannot be claimed after shared inspection",
+   "sequence": [
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "parent_id": null,
+     "move": "structure",
+     "spec": {
+      "text": "model cA",
+      "canonical": "cA",
+      "name": "cA",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "999c2d52dd845a30a22bae4907e74d95"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "proposed",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "parent_id": "999c2d52dd845a30a22bae4907e74d95",
+     "move": "structure",
+     "spec": {
+      "text": "model cB",
+      "canonical": "cB",
+      "name": "cB",
+      "param_names": [
+       "k"
+      ]
+     },
+     "sibling_set": [
+      "0427c411078239ed98b13754d79aec10",
+      "88d6fdbe7a5e38ff71488fc3efe2fc56"
+     ],
+     "proposer_id": "g",
+     "rationale": "",
+     "production": "add_term",
+     "production_cost": 0.0
+    },
+    {
+     "schema": 0,
+     "event": "registered",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "alpha_share": 0.025
+    },
+    {
+     "schema": 0,
+     "event": "exposed",
+     "node_id": "999c2d52dd845a30a22bae4907e74d95",
+     "purpose": "facts",
+     "observation_ids": [
+      "pulse:0a55e92f815919397765e04b676f2db26e88d7a183be90127531a834325066ab"
+     ],
+     "shared": true
+    },
+    {
+     "schema": 0,
+     "event": "claim_tested",
+     "node_id": "0427c411078239ed98b13754d79aec10",
+     "null_id": "999c2d52dd845a30a22bae4907e74d95",
+     "rule_id": "eprocess",
+     "rule_version": "1",
+     "e_value": 3.0,
+     "alpha_spent": 0.01,
+     "observation_ids": [
+      "pulse:0a55e92f815919397765e04b676f2db26e88d7a183be90127531a834325066ab"
+     ]
+    }
+   ],
+   "error": {
+    "code": "conflict",
+    "message": "observation pulse:0a55e92f815919397765e04b676f2db26e88d7a183be90127531a834325066ab is not fresh for node 0427c411078239ed98b13754d79aec10"
+   }
+  }
+ ]
+}

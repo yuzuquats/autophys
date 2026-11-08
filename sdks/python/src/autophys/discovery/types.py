@@ -14,13 +14,15 @@ fresh data against a registered null, alpha wealth split across branches).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Literal, Mapping, Protocol, Sequence, runtime_checkable
+from typing import Any, Callable, Iterable, Literal, Mapping, Protocol, Sequence, runtime_checkable
 
 import numpy as np
 
 from ..data import Observation
 from ..simulator import Simulator
+from ..store import canonical
 
 Move = Literal["refit", "select", "structure", "measurement"]
 MOVES: tuple[Move, ...] = ("refit", "select", "structure", "measurement")
@@ -32,9 +34,11 @@ NODE_STATUSES: tuple[NodeStatus, ...] = (
 
 #: Events a ``hypothesis`` record may carry. They are immutable facts; status,
 #: belief and support are projections (design rule 8).
-HypothesisEvent = Literal["proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired"]
+HypothesisEvent = Literal[
+    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "spent", "diagnostic",
+]
 HYPOTHESIS_EVENTS: tuple[HypothesisEvent, ...] = (
-    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired",
+    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "spent", "diagnostic",
 )
 #: ``rejected``: a proposer's raw output the grammar refused (hash + reason), so the censorship rate is measurable.
 
@@ -186,7 +190,8 @@ class HypothesisGraph(GraphSnapshot, Protocol):
     def add(self, proposal: Proposal, canonical: str) -> str:
         """Add a node; returns the existing id when the canonical hash is already present (dedup)."""
         ...
-    def add_batch(self, proposals: Sequence[tuple[Proposal, str]]) -> list[str]:
+    def add_batch(self, proposals: Sequence[tuple[Proposal, str]], *,
+                  register: Callable[[str, str | None, int], float] | None = None) -> list[str]:
         """Add k sibling proposals at once; every node's ``sibling_set`` is the whole batch (review G2)."""
         ...
     def reject(self, parent_id: str | None, raw_hash: str, reason: str, proposer_id: str) -> None:
@@ -198,8 +203,11 @@ class HypothesisGraph(GraphSnapshot, Protocol):
     def register(self, node_id: str, null_id: str | None, alpha_share: float) -> None: ...
     def set_status(self, node_id: str, status: NodeStatus, reason: str = "") -> None: ...
     def attach_evidence(self, node_id: str, evidence: "Evidence") -> None: ...
-    def attach_adequacy(self, node_id: str, adequacy: "Adequacy") -> None: ...
-    def attach_claim(self, node_id: str, claim: "Claim") -> None: ...
+    def attach_adequacy(self, node_id: str, adequacy: "Adequacy", *, evidence: "Evidence") -> None: ...
+    def attach_claim(self, node_id: str, claim: "Claim", *, shared: bool = False,
+                     support_reason: str | None = None) -> None: ...
+    def record_exposure(self, node_id: str, purpose: "Purpose", observation_ids: Iterable[str], *,
+                        shared: bool = False) -> None: ...
     def snapshot(self) -> GraphSnapshot: ...
     def export(self) -> dict:
         """JSON-able export: nodes, edges, projections. Input to ``Memory.remember``."""
@@ -214,7 +222,8 @@ Purpose = Literal["propose", "fit", "score", "adequacy", "claim", "design", "fac
 
 @runtime_checkable
 class ExposureLedger(Protocol):
-    def record(self, node_id: str, purpose: Purpose, observation_ids: Iterable[str]) -> None: ...
+    def record(self, node_id: str, purpose: Purpose, observation_ids: Iterable[str], *,
+               shared: bool = False) -> None: ...
     def seen(self, node_id: str) -> set[str]: ...
     def fresh_for(self, node_id: str, observations: Sequence[Observation]) -> list[Observation]:
         """Observations never exposed to ``node_id`` for any purpose, nor to its proposer's inputs."""
@@ -223,13 +232,14 @@ class ExposureLedger(Protocol):
 
 
 def observation_id(obs: Observation) -> str:
-    """The stable id of an observation inside a dataset: experiment name plus its content hash."""
-    from ..store import canonical as _canonical
-    import hashlib
-
-    body = _canonical({"experiment": obs.experiment, "split": obs.split, "n": obs.n_samples,
-                       "t": [float(x) for x in obs.t], "y": {k: [None if not np.isfinite(v) else float(v) for v in vals] for k, vals in obs.y.items()}})
-    return f"{obs.experiment}:{hashlib.sha256(body.encode()).hexdigest()[:16]}"
+    """Identify the measurement used by discovery, independent of its import or split."""
+    body = obs.to_dict()
+    channels = sorted(body["y"])
+    # Sort whole rows, so order is irrelevant without losing the channel/time pairing.
+    samples = sorted(zip(body["t"], *(body["y"][ch] for ch in channels)), key=canonical)
+    measurement = {"experiment": obs.experiment, "settings": body["settings"], "samples": samples,
+                   "sigma": {ch: body["sigma"][ch] for ch in channels}}
+    return f"{obs.experiment}:{hashlib.sha256(canonical(measurement).encode()).hexdigest()}"
 
 
 # --------------------------------------------------------------------------
@@ -321,6 +331,8 @@ class ClaimRule(Protocol):
     def register(self, node_id: str, null_id: str | None, siblings: int) -> float:
         """Register a node against its null; returns the alpha share allotted (wealth split across siblings)."""
         ...
+    def test_cost(self, node: Node) -> float: ...
+
     def test(self, node: Node, null: Node | None, grammar: Grammar, fresh: Sequence[Observation], *, seed: int = 0) -> Claim:
         """A plug-in prequential e-value: the predictive likelihood ratio of ``node`` against ``null`` on
         ``fresh`` observations, both evaluated at parameters fixed from data seen *before* ``fresh``

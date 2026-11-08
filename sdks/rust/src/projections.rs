@@ -228,7 +228,9 @@ pub fn apply(conn: &Connection, rec: &Record) -> Result<()> {
             }
         }
         Some(Kind::Proposal) => apply_proposal(conn, rec)?,
-        Some(Kind::Run | Kind::Step | Kind::Reveal) | None => {}
+        // Hypothesis events have no projection table: status and belief are
+        // recomputed by folding them (validate::hypothesis::Fold).
+        Some(Kind::Run | Kind::Step | Kind::Reveal | Kind::Hypothesis) | None => {}
     }
     conn.execute(
         "UPDATE investigations SET updated = ?2 WHERE id = ?1",

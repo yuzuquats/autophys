@@ -3,6 +3,7 @@
 //! (`payload.outlook.axes[0].values[3]`), so the SDK can say which field.
 
 mod curves;
+pub mod hypothesis;
 mod trace;
 use serde_json::{Map, Value};
 
@@ -13,7 +14,8 @@ pub const MAX_PAYLOAD_BYTES: usize = 1 << 20;
 /// The largest client-chosen id (record ids, proposal ids).
 pub const MAX_ID_LEN: usize = 128;
 
-/// A record kind, including the post-outcome ground-truth reveal.
+/// A record kind, including the post-outcome ground-truth reveal and the
+/// discovery harness's `hypothesis` events (experimental schema 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Investigation,
@@ -23,10 +25,11 @@ pub enum Kind {
     Proposal,
     Outcome,
     Reveal,
+    Hypothesis,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Investigation,
         Kind::Measurement,
         Kind::Run,
@@ -34,6 +37,7 @@ impl Kind {
         Kind::Proposal,
         Kind::Outcome,
         Kind::Reveal,
+        Kind::Hypothesis,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -45,6 +49,7 @@ impl Kind {
             Kind::Proposal => "proposal",
             Kind::Outcome => "outcome",
             Kind::Reveal => "reveal",
+            Kind::Hypothesis => "hypothesis",
         }
     }
 
@@ -173,6 +178,7 @@ pub fn payload_shape(kind: Kind, payload: &Value) -> Result<()> {
             string_field(obj, "payload", "status")?;
         }
         Kind::Proposal => proposal_shape(obj)?,
+        Kind::Hypothesis => hypothesis::shape(obj)?,
     }
     Ok(())
 }

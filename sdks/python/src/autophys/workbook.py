@@ -55,7 +55,7 @@ MAX_DISPLAY_BYTES = 256 * 1024
 MAX_PAYLOAD_BYTES = 1 << 20
 MAX_ID_LEN = 128
 MAX_OUTLOOK_AXES = 3
-KINDS = ("investigation", "measurement", "run", "step", "proposal", "outcome", "reveal")
+KINDS = ("investigation", "measurement", "run", "step", "proposal", "outcome", "reveal", "hypothesis")
 EVENTS = ("proposed", "approved", "edited", "rejected", "withdrawn", "data_attached")
 _ID = re.compile(r"[A-Za-z0-9_.:-]+")
 
@@ -437,6 +437,8 @@ def payload_shape(kind: str, payload: Any) -> None:
             raise _invalid("payload.observation", "required object")
     elif kind == "outcome":
         _string(payload, "payload", "status")
+    elif kind == "hypothesis":
+        hypothesis_shape(payload)
     elif kind == "proposal":
         check_id("payload.proposal_id", _string(payload, "payload", "proposal_id"))
         ev = _string(payload, "payload", "event")
@@ -533,6 +535,404 @@ def check_edit(proposed: dict | None, payload: dict) -> None:
                 raise _invalid(at, f"{x} is outside the outlook axis [{lo}, {hi}]")
         elif before is None or key not in before or canonical(before[key]) != canonical(value):
             raise _invalid(at, "is not an outlook axis, so it cannot be edited")
+
+
+# --------------------------------------------------------------------------
+# Hypothesis records (the discovery harness; mirrors sdks/rust/src/validate/hypothesis.rs)
+#
+# A ``hypothesis`` record is one immutable event about the refinement graph of
+# model structures (design rule 8). ``hypothesis_shape`` checks one payload;
+# ``HypothesisFold`` replays an investigation's events in order and refuses an
+# illegal sequence (review G7). Status, the incumbent and data freshness are
+# projections of that fold, rebuilt on every replay; no projection table holds
+# them, so ``_apply`` leaves the kind alone. Schema 0 is experimental.
+
+HYPOTHESIS_SCHEMA = 0
+HYPOTHESIS_EVENTS = ("proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested",
+                     "adopted", "retired", "verdict", "spent", "diagnostic")
+HYPOTHESIS_MOVES = ("refit", "select", "structure", "measurement")
+HYPOTHESIS_PURPOSES = ("propose", "fit", "score", "adequacy", "claim", "design", "facts")
+HYPOTHESIS_RESOURCES = ("steps", "simulations", "tokens")
+#: Statuses a ``verdict`` event may set; ``proposed``, ``adopted`` and ``retired`` have their own events.
+VERDICT_STATUSES = ("scored", "supported", "refuted", "underdetermined", "inadequate")
+#: Legal status transitions, equal to ``autophys.discovery.types.TRANSITIONS`` (a test pins the two together).
+HYPOTHESIS_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "proposed": ("scored", "retired", "inadequate", "underdetermined"),
+    "scored": ("adopted", "supported", "refuted", "retired", "inadequate", "underdetermined", "scored"),
+    "adopted": ("supported", "refuted", "retired", "inadequate", "underdetermined", "scored"),
+    "underdetermined": ("scored", "retired", "refuted"),
+    "inadequate": ("scored", "retired", "refuted"),
+    "supported": ("refuted", "retired"),
+    "refuted": (),
+    "retired": (),
+}
+#: A ``scored`` event moves these statuses to ``scored``; ``adopted`` and ``supported`` keep theirs.
+_RESCORED = ("proposed", "scored", "underdetermined", "inadequate")
+_DEAD = ("refuted", "retired")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def _h_str(obj: dict, key: str, at: str = "payload", *, empty: bool = False) -> str:
+    v = obj.get(key)
+    if not isinstance(v, str) or (not empty and not v):
+        raise _invalid(f"{at}.{key}", "required string" if empty else "required non-empty string")
+    return v
+
+
+def _h_opt_id(obj: dict, key: str) -> str | None:
+    v = obj.get(key)
+    return None if v is None else check_id(f"payload.{key}", v)
+
+
+def _h_number(obj: dict, key: str, at: str = "payload") -> float:
+    n = _number(obj.get(key))
+    if n is None or not math.isfinite(n):
+        raise _invalid(f"{at}.{key}", "required finite number")
+    return n
+
+
+def _h_count(obj: dict, key: str) -> None:
+    v = obj.get(key)
+    if type(v) is not int or v < 0:
+        raise _invalid(f"payload.{key}", "required integer >= 0")
+
+
+def _h_strings(obj: dict, key: str, at: str = "payload") -> list:
+    v = obj.get(key)
+    if not isinstance(v, list):
+        raise _invalid(f"{at}.{key}", "required array of strings")
+    for i, x in enumerate(v):
+        if not isinstance(x, str) or not x:
+            raise _invalid(f"{at}.{key}[{i}]", "must be a non-empty string")
+    return v
+
+
+def _h_numbers(obj: dict, key: str) -> None:
+    v = obj.get(key)
+    if not isinstance(v, dict):
+        raise _invalid(f"payload.{key}", "required object")
+    for name, x in v.items():
+        n = _number(x)
+        if n is None or not math.isfinite(n):
+            raise _invalid(f"payload.{key}.{name}", "must be a finite number")
+
+
+def _h_one_of(obj: dict, key: str, allowed: tuple[str, ...]) -> str:
+    v = _h_str(obj, key)
+    if v not in allowed:
+        raise _invalid(f"payload.{key}", f"must be one of {', '.join(allowed)}")
+    return v
+
+
+def hypothesis_shape(payload: dict) -> None:
+    """Validate one ``hypothesis`` payload: the envelope and the fields its event requires.
+
+    Every event carries ``schema`` (0) and ``event``; every event but ``rejected``
+    names a ``node_id``. Optional ids (``parent_id``, ``null_id``, ``previous``)
+    may be absent or null. Numbers must be finite: the record holds facts a
+    replay can recompute from, and canonical JSON would turn inf into null.
+    """
+    ev = _h_str(payload, "event")
+    if ev not in HYPOTHESIS_EVENTS:
+        raise _invalid("payload.event", f"must be one of {', '.join(HYPOTHESIS_EVENTS)}")
+    schema = payload.get("schema")
+    if type(schema) is not int or schema != HYPOTHESIS_SCHEMA:
+        raise _invalid("payload.schema", f"must be {HYPOTHESIS_SCHEMA} (the experimental hypothesis schema)")
+    if ev == "rejected":
+        _h_opt_id(payload, "parent_id")
+        for key in ("raw_hash", "reason", "proposer_id"):
+            _h_str(payload, key)
+        return
+    if ev == "spent":
+        _h_one_of(payload, "resource", HYPOTHESIS_RESOURCES)
+        _h_count(payload, "amount")
+        if payload["amount"] == 0:
+            raise _invalid("payload.amount", "must be > 0")
+        _h_str(payload, "by")
+        return
+    if ev == "diagnostic":
+        _h_str(payload, "name")
+        _h_count(payload, "dataset_version")
+        if not isinstance(payload.get("value"), dict):
+            raise _invalid("payload.value", "required object")
+        return
+    if ev in ("exposed", "claim_tested") and "shared" in payload and type(payload["shared"]) is not bool:
+        raise _invalid("payload.shared", "required boolean")
+    node = payload.get("node_id")
+    check_id("payload.node_id", node)
+    if ev == "proposed":
+        _h_opt_id(payload, "parent_id")
+        _h_one_of(payload, "move", HYPOTHESIS_MOVES)
+        spec = payload.get("spec")
+        if not isinstance(spec, dict):
+            raise _invalid("payload.spec", "required object")
+        _h_str(spec, "text", "payload.spec", empty=True)
+        _h_str(spec, "canonical", "payload.spec")
+        _h_str(spec, "name", "payload.spec")
+        _h_strings(spec, "param_names", "payload.spec")
+        sibs = payload.get("sibling_set")
+        if not isinstance(sibs, list):
+            raise _invalid("payload.sibling_set", "required array of node ids")
+        for i, sib in enumerate(sibs):
+            check_id(f"payload.sibling_set[{i}]", sib)
+        if node not in sibs:
+            raise _invalid("payload.sibling_set", "must contain node_id")
+        if len(set(sibs)) != len(sibs):
+            raise _invalid("payload.sibling_set", "must not repeat an id")
+        _h_str(payload, "proposer_id")
+        _h_str(payload, "rationale", empty=True)
+        _h_str(payload, "production", empty=True)
+    elif ev == "registered":
+        _h_opt_id(payload, "null_id")
+        if not 0.0 <= _h_number(payload, "alpha_share") <= 1.0:
+            raise _invalid("payload.alpha_share", "must be between 0 and 1")
+    elif ev == "exposed":
+        _h_one_of(payload, "purpose", HYPOTHESIS_PURPOSES)
+        _h_strings(payload, "observation_ids")
+    elif ev == "scored":
+        for key in ("log_evidence", "log_likelihood", "chi2_per_n"):
+            _h_number(payload, key)
+        for key in ("n_params", "n_obs"):
+            _h_count(payload, key)
+        _h_numbers(payload, "params")
+        prov = payload.get("provenance")
+        if not isinstance(prov, dict):
+            raise _invalid("payload.provenance", "required object")
+        _h_str(prov, "scorer_id", "payload.provenance")
+        _h_str(prov, "scorer_version", "payload.provenance")
+        seed = prov.get("seed")
+        if seed is not None and type(seed) is not int:
+            raise _invalid("payload.provenance.seed", "must be an integer or null")
+        _h_strings(prov, "observation_ids", "payload.provenance")
+        _h_str(prov, "fit_hash", "payload.provenance", empty=True)
+    elif ev == "adequacy":
+        if not isinstance(h := payload.get("score_hash"), str) or not _HEX64.fullmatch(h):
+            raise _invalid("payload.score_hash", "must be a 64-hex sha256")
+        _h_str(payload, "checker_id")
+        if type(payload.get("passed")) is not bool:
+            raise _invalid("payload.passed", "required boolean")
+        _h_number(payload, "statistic")
+        _h_number(payload, "p_value")
+        _h_strings(payload, "observation_ids")
+    elif ev == "claim_tested":
+        _h_str(payload, "rule_id")
+        _h_str(payload, "rule_version")
+        _h_opt_id(payload, "null_id")
+        for key in ("e_value", "alpha_spent"):
+            if _h_number(payload, key) < 0:
+                raise _invalid(f"payload.{key}", "must be >= 0")
+        ids = _h_strings(payload, "observation_ids")
+        if len(set(ids)) != len(ids):
+            raise _invalid("payload.observation_ids", "must contain unique observation ids")
+    elif ev == "adopted":
+        _h_numbers(payload, "params")
+        bounds = payload.get("bounds")
+        if not isinstance(bounds, dict):
+            raise _invalid("payload.bounds", "required object")
+        for name, pair in bounds.items():
+            ok = isinstance(pair, list) and len(pair) == 2 and all(
+                (n := _number(x)) is not None and math.isfinite(n) for x in pair)
+            if not ok or _number(pair[0]) > _number(pair[1]):
+                raise _invalid(f"payload.bounds.{name}", "must be [lo, hi] with finite lo <= hi")
+        _h_opt_id(payload, "previous")
+    elif ev == "retired":
+        _h_str(payload, "reason", empty=True)
+    elif ev == "verdict":
+        _h_one_of(payload, "status", VERDICT_STATUSES)
+        _h_str(payload, "reason", empty=True)
+        h = payload.get("inputs_hash")
+        if not isinstance(h, str) or not _HEX64.fullmatch(h):
+            raise _invalid("payload.inputs_hash", "must be a 64-hex sha256")
+
+
+def hypothesis_node_id(canonical_hash: str, parent_id: str | None, move: str, proposer_id: str) -> str:
+    """The content address of a proposed node (review R6): 32 hex of a sha256."""
+    text = f"{canonical_hash}\n{parent_id or ''}\n{move}\n{proposer_id}"
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def hypothesis_score_hash(payload: dict) -> str:
+    return hashlib.sha256(canonical(payload).encode()).hexdigest()
+
+
+def _fold_conflict(message: str) -> WorkbookError:
+    return WorkbookError("conflict", message)
+
+
+class HypothesisFold:
+    """Replays one investigation's ``hypothesis`` payloads, in order, refusing an illegal sequence.
+
+    The fold owns the projections every SDK must agree on: each node's status
+    (``HYPOTHESIS_TRANSITIONS`` enforced), parent, registration, the canonical
+    dedup index, the incumbent, and what each node has been exposed to.
+    ``scored``, ``adequacy`` and ``claim_tested`` events expose their own
+    observation ids to the node (purposes ``score``, ``adequacy``, ``claim``),
+    so data used for scoring can never later count as fresh for a claim.
+
+    Freshness (design rule 3): an observation is fresh for node N when it was
+    never exposed to N, nor to any ancestor of N before N was proposed (what
+    the proposer that made N could have seen). A ``claim_tested`` event whose
+    observations are not all fresh is refused.
+
+    ``check`` raises without changing anything; ``apply`` checks then folds.
+    Errors are ``WorkbookError("conflict", ...)`` with the same messages as Rust.
+    """
+
+    def __init__(self) -> None:
+        self.status: dict[str, str] = {}
+        self.parent: dict[str, str | None] = {}
+        self.canonical: dict[str, str] = {}
+        self.null: dict[str, str | None] = {}
+        self.proposed_at: dict[str, int] = {}
+        #: ``(node, purpose, observation_ids, event index)`` in event order
+        self.exposures: list[tuple[str, str, tuple[str, ...], int]] = []
+        self.shared: set[str] = set()
+        self.scores: dict[str, tuple[str, list[str]]] = {}
+        self.incumbent: str | None = None
+        self.events = 0
+
+    def copy(self) -> "HypothesisFold":
+        out = HypothesisFold()
+        out.status, out.parent, out.canonical = dict(self.status), dict(self.parent), dict(self.canonical)
+        out.null, out.proposed_at = dict(self.null), dict(self.proposed_at)
+        out.exposures, out.incumbent, out.events = list(self.exposures), self.incumbent, self.events
+        out.shared = set(self.shared)
+        out.scores = dict(self.scores)
+        return out
+
+    def ancestors(self, node: str) -> list[str]:
+        out, cur = [], self.parent.get(node)
+        while cur is not None:
+            out.append(cur)
+            cur = self.parent.get(cur)
+        return out
+
+    def seen(self, node: str) -> set[str]:
+        return self.shared | {i for n, _p, ids, _at in self.exposures if n == node for i in ids}
+
+    def inputs(self, node: str) -> set[str]:
+        """Observations exposed to an ancestor of ``node`` before ``node`` was proposed."""
+        anc, at = set(self.ancestors(node)), self.proposed_at.get(node, -1)
+        return {i for n, _p, ids, t in self.exposures if n in anc and t < at for i in ids}
+
+    def _known(self, node: str | None) -> None:
+        if node is not None and node not in self.status:
+            raise _fold_conflict(f"unknown node {node}")
+
+    def _transition(self, node: str, new: str) -> None:
+        st = self.status[node]
+        if new not in HYPOTHESIS_TRANSITIONS[st]:
+            raise _fold_conflict(f"node {node} is {st}; {new} is not allowed")
+
+    def _alive(self, node: str, ev: str) -> None:
+        st = self.status[node]
+        if st in _DEAD:
+            raise _fold_conflict(f"node {node} is {st}; {ev} is not allowed")
+
+    def check(self, p: dict) -> None:
+        ev = p["event"]
+        if ev in ("spent", "diagnostic"):
+            return
+        if ev == "rejected":
+            self._known(p.get("parent_id"))
+            return
+        node = p["node_id"]
+        if ev == "proposed":
+            if node in self.status:
+                raise _fold_conflict(f"node {node} already exists")
+            canon = p["spec"]["canonical"]
+            if canon in self.canonical:
+                raise _fold_conflict(f"canonical spec is already node {self.canonical[canon]}")
+            self._known(p.get("parent_id"))
+            want = hypothesis_node_id(canon, p.get("parent_id"), p["move"], p["proposer_id"])
+            if node != want:
+                raise _fold_conflict(f"node_id {node} is not the content address {want}")
+            return
+        self._known(node)
+        st = self.status[node]
+        if ev == "registered":
+            if node in self.null:
+                raise _fold_conflict(f"node {node} is already registered")
+            if st != "proposed":
+                raise _fold_conflict(f"node {node} is {st}; registration happens while proposed")
+            null = p.get("null_id")
+            self._known(null)
+            if null == node:
+                raise _fold_conflict(f"node {node} cannot be its own null")
+        elif ev in ("scored", "adequacy"):
+            self._alive(node, ev)
+            if ev == "adequacy" and (p["score_hash"], sorted(p["observation_ids"])) != self.scores.get(node):
+                raise _fold_conflict(f"adequacy for node {node} does not match current evidence")
+        elif ev == "claim_tested":
+            self._alive(node, ev)
+            if node not in self.null:
+                raise _fold_conflict(f"node {node} is not registered")
+            null, want = p.get("null_id"), self.null[node]
+            if null != want:
+                raise _fold_conflict(f"claim null {null or 'none'} is not the registered null {want or 'none'}")
+            stale = sorted(set(p["observation_ids"]) & (self.seen(node) | self.inputs(node)))
+            if stale:
+                raise _fold_conflict(f"observation {stale[0]} is not fresh for node {node}")
+        elif ev == "adopted":
+            self._transition(node, "adopted")
+            if node == self.incumbent:
+                raise _fold_conflict(f"node {node} is already the incumbent")
+            prev = p.get("previous")
+            if prev != self.incumbent:
+                raise _fold_conflict(f"previous incumbent is {self.incumbent or 'none'}, not {prev or 'none'}")
+        elif ev == "retired":
+            self._transition(node, "retired")
+        elif ev == "verdict":
+            self._transition(node, p["status"])
+
+    def apply(self, p: dict) -> None:
+        self.check(p)
+        ev, at = p["event"], self.events
+        self.events += 1
+        if ev in ("rejected", "spent", "diagnostic"):
+            return
+        if ev in ("exposed", "claim_tested") and p.get("shared"):
+            self.shared.update(p["observation_ids"])
+        node = p["node_id"]
+        if ev == "proposed":
+            self.status[node] = "proposed"
+            self.parent[node] = p.get("parent_id")
+            self.canonical[p["spec"]["canonical"]] = node
+            self.proposed_at[node] = at
+        elif ev == "registered":
+            self.null[node] = p.get("null_id")
+        elif ev == "exposed":
+            self.exposures.append((node, p["purpose"], tuple(p["observation_ids"]), at))
+        elif ev == "scored":
+            observations = p["provenance"]["observation_ids"]
+            self.scores[node] = (hypothesis_score_hash(p), sorted(observations))
+            self.exposures.append((node, "score", tuple(observations), at))
+            if self.status[node] in _RESCORED:
+                self.status[node] = "scored"
+        elif ev == "adequacy":
+            self.exposures.append((node, "adequacy", tuple(p["observation_ids"]), at))
+        elif ev == "claim_tested":
+            self.exposures.append((node, "claim", tuple(p["observation_ids"]), at))
+        elif ev == "adopted":
+            prev = self.incumbent
+            if prev is not None and self.status[prev] == "adopted":
+                self.status[prev] = "scored"
+            self.status[node] = "adopted"
+            self.incumbent = node
+        elif ev in ("retired", "verdict"):
+            new = "retired" if ev == "retired" else p["status"]
+            self.status[node] = new
+            if new in _DEAD and self.incumbent == node:
+                self.incumbent = None
+
+
+def check_hypothesis_log(payloads) -> HypothesisFold:
+    """Shape-check and fold ``payloads`` (one investigation's hypothesis events, in order)."""
+    fold = HypothesisFold()
+    for p in payloads:
+        hypothesis_shape(p)
+        fold.apply(p)
+    return fold
 
 
 # --------------------------------------------------------------------------
