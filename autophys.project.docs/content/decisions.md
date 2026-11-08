@@ -308,3 +308,16 @@ with its re-pin (it needs the unpublished vendor re-pin commits beneath it)
 and the tento side (tento 6704015634, 6ac37afcce, 6c832e1518, 37640e76ac on
 yuzuquats, which depend on the unpublished fleet-brand-rollout family header
 commits). Production is not redeployed.
+
+## Discovery harness, 2026-11-08 ([discovery-harness.md](discovery-harness.md))
+
+DH-1..DH-9 are recorded with their reasons and reversal costs on the design
+page. DH-3 (GLM-5.3 and Muse Wonder review the design) is the operator's, from
+the goal text of 2026-11-08, and is a scoped exception to the 2026-11-03
+"Muse is not a reviewer" ruling for that one design review. The rest are
+agent choices pending operator review: records as immutable `hypothesis`
+events with projected status (DH-1), structures only through the typed
+grammar (DH-2), Python first (DH-4), Belief/Claim split (DH-5), exposure
+ledger (DH-6), the plug-in prequential e-value construction (DH-7), the
+grammar closure gate (DH-8) and `adopt` as a recorded incumbent handoff
+(DH-9).

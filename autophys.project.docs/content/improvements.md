@@ -57,4 +57,5 @@ Found in the first real-data run, Onori M50T HPPC
 | 13 | The opt-in cross-writer tests rely on wall-clock windows (`2.9 <= elapsed < 4`) and a fixed 0.3 s sleep before a waiter subscribes | `sdks/python/tests/test_cross_writer.py:123,182` | autophys/py | open |
 | 14 | Headless UI checks on rwc-dev-01 (ARM64): the cached `chrome-headless-shell` is x86-64, so only Playwright's Chromium with `--no-sandbox` runs | 717980d | autophys/ui | open |
 | 15 | Agents can't confirm views in the live UI since `/app` requires an email and password sign-in | 717980d | operator + autophys/ui | open |
+| 16 | `test_backtest.py::test_a_dataset_case_replays_recorded_runs` and `::test_urls_are_fetched_once_into_the_data_directory` fail on rwc-dev-01 with numpy 2.x: the test fixture writes `np.float64(0.0)` into a CSV cell (`str()` of a numpy scalar), which `read_csv` refuses at `backtest.py:455`. Cast to `float` in the fixture writer | discovery-harness baseline run, 2026-11-08 | autophys/py | open |
 ```

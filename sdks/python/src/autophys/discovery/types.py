@@ -35,11 +35,13 @@ NODE_STATUSES: tuple[NodeStatus, ...] = (
 #: Events a ``hypothesis`` record may carry. They are immutable facts; status,
 #: belief and support are projections (design rule 8).
 HypothesisEvent = Literal[
-    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "spent", "diagnostic",
+    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "verdict", "spent", "diagnostic",
 ]
 HYPOTHESIS_EVENTS: tuple[HypothesisEvent, ...] = (
-    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "spent", "diagnostic",
+    "proposed", "rejected", "registered", "exposed", "scored", "adequacy", "claim_tested", "adopted", "retired", "verdict", "spent", "diagnostic",
 )
+#: ``verdict``: a derived status with its reason and a hash of the evidence/claims it came from; replay
+#: recomputes the hash (lane B).
 #: ``rejected``: a proposer's raw output the grammar refused (hash + reason), so the censorship rate is measurable.
 
 #: Legal status transitions (design rule 8, review G7). A replay that sees an
@@ -102,7 +104,10 @@ class ModelSpec:
     derivatives: Mapping[str, str]  # state name -> expression for d state / dt
     observables: tuple[ObservableDecl, ...]
     inputs: tuple[str, ...] = ()  # experiment settings the expressions may read
-    text: str = ""  # the grammar text this spec was parsed from
+    #: The grammar text is authoritative: input units/defaults/aliases, ``let``s, tables and solver
+    #: settings live only there, and every ``Grammar`` method re-parses it (cached) and refuses a spec
+    #: whose fields disagree with it. An empty text is rebuilt from the fields (dimensionless inputs).
+    text: str = ""
     production_cost: float = 0.0  # summed cost of the grammar productions used
 
     @property
@@ -131,7 +136,7 @@ class Grammar(Protocol):
     def check_dimensions(self, spec: ModelSpec) -> list[str]:
         """Dimensional problems, empty when consistent."""
         ...
-    def compile(self, spec: ModelSpec) -> Simulator: ...
+    def compile(self, spec: ModelSpec, catalogue: Mapping[str, Mapping[str, Any]] | None = None) -> Simulator: ...
     def refinements(self, spec: ModelSpec) -> list[tuple[ModelSpec, str, float]]:
         """One-step productions: (child, production name, production cost)."""
         ...
@@ -183,6 +188,9 @@ class GraphSnapshot(Protocol):
         """Nodes that are neither retired nor refuted."""
         ...
     def root_ids(self) -> list[str]: ...
+    def adopted(self) -> str | None:
+        """The incumbent node id (review G6); ``stop(structure=...)`` must name it."""
+        ...
 
 
 @runtime_checkable
@@ -197,15 +205,19 @@ class HypothesisGraph(GraphSnapshot, Protocol):
     def reject(self, parent_id: str | None, raw_hash: str, reason: str, proposer_id: str) -> None:
         """Record a proposer output the grammar refused (review G10: censorship is measurable)."""
         ...
-    def adopted(self) -> str | None:
-        """The incumbent node id (review G6); ``stop(structure=...)`` must name it."""
-        ...
     def register(self, node_id: str, null_id: str | None, alpha_share: float) -> None: ...
     def set_status(self, node_id: str, status: NodeStatus, reason: str = "") -> None: ...
     def attach_evidence(self, node_id: str, evidence: "Evidence") -> None: ...
     def attach_adequacy(self, node_id: str, adequacy: "Adequacy", *, evidence: "Evidence") -> None: ...
     def attach_claim(self, node_id: str, claim: "Claim", *, shared: bool = False,
                      support_reason: str | None = None) -> None: ...
+    def adopt(self, node_id: str, params: Mapping[str, float] | None = None,
+              bounds: Mapping[str, tuple[float, float]] | None = None) -> None:
+        """The recorded incumbent handoff (DH-9): model, params and bounds swapped in one event."""
+        ...
+    def handoff(self) -> dict | None:
+        """The incumbent's recorded params and bounds, if any."""
+        ...
     def record_exposure(self, node_id: str, purpose: "Purpose", observation_ids: Iterable[str], *,
                         shared: bool = False) -> None: ...
     def snapshot(self) -> GraphSnapshot: ...
@@ -262,6 +274,8 @@ class Evidence:
     scorer_version: str
     seed: int | None = None
     fit_hash: str = ""
+    #: scorer diagnostics (SMC evaluations and stages, Laplace ridge, caps); never consumed by rules
+    detail: Mapping[str, float] = field(default_factory=dict)
 
     def provenance(self) -> dict:
         return {"scorer_id": self.scorer_id, "scorer_version": self.scorer_version, "seed": self.seed,
@@ -273,7 +287,8 @@ class EvidenceScorer(Protocol):
     id: str
     version: str
 
-    def score(self, spec: ModelSpec, sim: Simulator, observations: Sequence[Observation], *, seed: int = 0) -> Evidence: ...
+    def score(self, spec: ModelSpec, sim: Simulator, observations: Sequence[Observation], *, seed: int = 0,
+              node_id: str = "", initial: Mapping[str, float] | None = None) -> Evidence: ...
 
 
 @dataclass(frozen=True)
@@ -291,7 +306,7 @@ class AdequacyChecker(Protocol):
     id: str
 
     def check(self, spec: ModelSpec, sim: Simulator, params: Mapping[str, float], observations: Sequence[Observation],
-              *, seed: int = 0) -> Adequacy: ...
+              *, seed: int = 0, node_id: str = "") -> Adequacy: ...
 
 
 @dataclass(frozen=True)
@@ -341,8 +356,9 @@ class ClaimRule(Protocol):
         ...
     def cumulative_e(self, node: Node) -> float: ...
     def supported(self, node: Node, rivals: Sequence[Node]) -> bool:
-        """True when the cumulative e-value against the null exceeds 1 / alpha_share AND no live rival
-        has an e-value above 1 against this node (review G3: support = rejection of every live rival).
+        """True when the cumulative e-value against the null exceeds 1 / alpha_share, adequacy passed, and no
+        live rival holds a larger cumulative e against the shared null (the implemented approximation of
+        review G3's "rejection of every live rival"; ``pairwise_e`` exists for the exact pairwise test).
         """
         ...
 
@@ -382,14 +398,18 @@ class Designer(Protocol):
     id: str
 
     def rank(self, candidates: Sequence[Candidate], snapshot: GraphSnapshot, beliefs: Mapping[str, Belief],
-             grammar: Grammar, noise: Mapping[str, float], *, seed: int = 0) -> list[Ranked]: ...
+             grammar: Grammar, noise: Mapping[str, float], *, seed: int = 0,
+             observations: Sequence[Observation] = ()) -> list[Ranked]: ...
 
 
 @runtime_checkable
 class Objective(Protocol):
     id: str
 
-    def utility(self, params: Mapping[str, float], spec: ModelSpec, sim: Simulator) -> float: ...
+    def utility(self, params: Mapping[str, float], spec: ModelSpec, sim: Simulator,
+                decision: Mapping[str, float] | None = None) -> float:
+        """Utility of ``decision`` (a point in ``decision_space``; None = each axis midpoint)."""
+        ...
     @property
     def decision_space(self) -> Mapping[str, tuple[float, float]]: ...
 
