@@ -77,7 +77,7 @@ exactly one seam (R10).
 | escalation | `EscalationPolicy.tier(snapshot, triggers) -> "worker" \| "supervisor"`, with triggers that are measured quantities (adequacy failed; no belief change over N steps; budget fraction) | `NeverEscalate`, `TriggeredEscalation(worker, supervisor, hysteresis)` |
 | budget | `BudgetLedger.debit(kind, amount, by)`; kinds: simulations, reasoner tokens, experiment hours, alpha wealth, openness | one implementation, recorded per transition |
 | objective | `Objective.utility(params, spec) -> float`, `decision_space` | `NoObjective`, `ScalarObjective` (a grammar formula over parameters and predictions) |
-| bench | `BenchEnvironment`: hidden truth, an isolated store and memory per run, a frozen reasoner with all I/O logged, equalised `BudgetLedger` limits across arms, and the pre-registered primary endpoint (held-out prediction error, structure recovery, false-support rate) | the existing backtest cases plus a `discovery` section in `hidden/cases.toml` |
+| bench | `BenchEnvironment`: hidden truth, an isolated store and memory per run, a frozen reasoner with all I/O logged, equalised `BudgetLedger` limits across arms, and the pre-registered primary endpoint (held-out prediction error, structure recovery, false-support rate) | `studies/discovery-thermal.backtest/` (a `[discovery]` section in `example.toml`, per-case `[case.NAME.discovery]` truths in `hidden/cases.toml`; kept out of `examples/`, which `build.rs` embeds as built-ins) |
 ```
 
 ## Rules the harness enforces regardless of implementation
@@ -117,23 +117,34 @@ exactly one seam (R10).
 
 ## New actions
 
-Added to the closed action set (and mirrored in
-`sdks/rust/src/agent/actions.json`):
+Added to the closed action set (`autophys.agent.ACTIONS`, mirrored byte for
+byte in `sdks/rust/src/agent/actions.json`; a test checks the two agree):
 
 ```review-table
-| Action | Does | Move |
-| ------ | ---- | ---- |
-| `propose_model(k)` | ask the proposer for up to k refinements of the node the search policy chose; each becomes a `proposed` child with its alpha share registered | structure |
-| `score_hypotheses()` | evidence + adequacy on every live node; belief updated | — |
-| `test_claim(node_id)` | run the claim rule on fresh observations for that node | — |
-| `rank_discriminating()` | the designer over live hypotheses | — |
-| `adopt(node_id)` | make a node the working model | select |
-| `propose_measurement(spec)` | a `MeasurementSpec` outside the catalogue; always pending | measurement |
-| `recall(query)` | memory lookup; result appears in facts | — |
-| `escalate(reason)` | ask the supervisor tier through the escalation policy | — |
+| Action | Arguments | Does | Move |
+| ------ | --------- | ---- | ---- |
+| `propose_model` | `k` integer 1..8, required | ask the proposer for up to k refinements of the node the search policy chose; each becomes a `proposed` child with its alpha share registered before scoring; the openness meter caps k | structure |
+| `score_hypotheses` | none | evidence, adequacy and the identifiability rule on every live node not yet scored on the train split; verdicts `inadequate` / `underdetermined`; beliefs updated | — |
+| `test_claim` | `node_id` (id or unique prefix of 6+), required | the claim rule against the node's null on train observations fresh for the node; `supported` when the rule says so | — |
+| `rank_discriminating` | none | the designer ranks catalogue candidates over the live hypotheses | — |
+| `adopt` | `node_id`, required | make a scored node the incumbent: the model fits, sensitivity and validation use | select |
+| `propose_measurement` | `channel` identifier, `expression`, `unit`, `settings` object (required); `description` optional | a `MeasurementSpec` outside the catalogue, valued by the designer, recorded as a pending proposal (`experiment: "measurement:<channel>"`); the investigation returns `awaiting_data` | measurement |
+| `recall` | `query`, required | memory lookup; notes appear in facts | — |
+| `escalate` | `reason`, required | the escalation policy picks a tier from measured triggers; the tier and fired triggers are recorded (no reasoner swap yet) | — |
 ```
 
-`stop` gains `structure: <node_id>`; the guard applies rule 9.
+`stop` gains an optional `structure: <node_id>`; the guard applies rule 9 and
+demotes `validated` to `inconclusive` with `rule 9: ...` reasons. The outcome
+gains `structure`, `structures_tried`, `alpha_spent` and `censored_proposals`,
+present only when discovery is enabled.
+
+Without `Project.discovery` the new actions answer `discovery is not enabled for
+this project`, and the reasoner sees exactly the calibration prompt and decision
+schema it saw before (the historical cassette, the Rust golden and the SFT
+manifests pin them, sha256 `09efc287…`). With discovery the policy uses
+`DISCOVERY_DECISION_SCHEMA`, lists every action and argument, and loads the
+bundled `discovery` playbook (the default text plus a Discovery section with a
+grammar example).
 
 ## Decisions
 
@@ -149,6 +160,7 @@ Added to the closed action set (and mirrored in
 | DH-7 | e-value construction: plug-in prequential likelihood ratio vs the parent-null, siblings averaged, alpha invested parent→child; support = null rejected and no rival with e > 1 | agent, from review G3 | planned |
 | DH-8 | grammar closure gate over the three bundled models before scoring is allowed | agent, from review G5 | planned |
 | DH-9 | `adopt` is a recorded incumbent handoff; the stop guard requires the incumbent | agent, from review G6 | planned |
+```
 
 ## What is not built now
 
@@ -157,15 +169,137 @@ Added to the closed action set (and mirrored in
 - No embedding memory, no UI view; interfaces leave room for both.
 - No fine-tuning changes.
 
+## Implementation choices (lanes A–D, 2026-11-08; agent-chosen, pending operator review)
+
+Every row is agent-chosen and pending operator review. The measured numbers (false support
+0/100 and 0/300, power 0.867, Laplace–SMC agreement 1.4 nats, closure gate rtol 1e-6) are in
+the commit messages ca6359df, 64c4e751, 1505eeed and 20defe58.
+
+Lane A, grammar (`grammar.py`):
+
+```review-table
+| Id | Choice | Why | Reversal |
+| -- | ------ | --- | -------- |
+| A-1 | `select(input, key: expr, ..., _: default)` switches the equations per experiment `kind`. | One model must cover step, pulse and sine experiments without separate specs. | edit the grammar functions |
+| A-2 | An explicit `solver max_step` line, for example `select(kind, pulse: on/4, _: inf)`. | Pulses shorter than the default step would be skipped by the integrator. | drop the line, use the default step |
+| A-3 | `table`/`interp` for tabulated curves such as OCV, readable only through `interp(table, x)`. | Tabulated data needs no free functional form and stays inside the typed grammar. | replace with a parametric curve |
+| A-4 | Units track dimension, not scale (h is time, degC is K). | Scale conversion is a separate concern; dimension checks catch the real errors. | stricter unit parser |
+| A-5 | Canonical form inlines lets and tables, expands products up to 64 terms, rounds to 12 significant digits and renames states structurally. | Equivalent models must hash identically across spelling and ordering. | edit the canonical pass |
+| A-6 | Params keep their names, and bounds and priors enter the hash; inputs are identified by setting and default; the model name is excluded. | Renaming a parameter or changing a prior is a different hypothesis, a label is not. | edit the canonical pass |
+| A-7 | `add_term` adds a new param `pN` log-uniform 1e-6..1e6; `change_exponent` tries 1, 2 and 3 on a state or difference. | Wide log-uniform bounds make the new term uninformative until scored. | edit the production table |
+| A-8 | `add_state` adds a lag `d z/dt=(q-z)/tau` with tau 1e-3..1e5 s; `add_offset` adds `off_<channel>` uniform ±10. | A first-order lag and a constant offset are the smallest structural extensions. | edit the production table |
+| A-9 | Production caps 16/6/4/4 per kind, at most 30 children, named `<parent>.<production><n>`. | Bounds the branching factor and keeps child ids deterministic. | constants in `PRODUCTION_CAPS` |
+| A-10 | Compiled Simulator `_hash` is sha256("formula/1:" + canonical + schema). | A stable identity that follows the canonical form, not the source text. | change the hash prefix and bump its version |
+```
+
+Lane B, graph and records (`graph.py`, `exposure.py`, `workbook.py`, Rust validator):
+
+```review-table
+| Id | Choice | Why | Reversal |
+| -- | ------ | --- | -------- |
+| B-1 | A `verdict` event records status, reason and the `inputs_hash` of the node's evidence, adequacy and claims. | Lets replay show which inputs a status was derived from. | remove the event kind from the fold |
+| B-2 | One fold, implemented in both the Python and Rust SDKs, with shared vectors in `tests/vectors/hypothesis.json`. | The two validators cannot drift if they pass the same vectors. | drop one implementation, keep the vectors |
+| B-3 | Events move statuses: adopt returns the previous incumbent to scored, refute or retire clears the incumbent, re-adopt is refused. | Exactly one incumbent at a time, and no resurrecting a rejected model. | edit the fold's transition table |
+| B-4 | Freshness is wider than the brief: data exposed to a node or to any ancestor before the node was proposed is stale for it. | Closes the leak where a child inherits its parent's training data as fresh. | narrow the freshness rule in `exposure.py` |
+| B-5 | `scored`, `adequacy` and `claim_tested` each expose their observation ids to the node. | Training data must never count as fresh again. | stop recording the exposure on those events |
+| B-6 | Claims are checked against registration: `claim_tested` needs a registered node, and `register` is allowed only while `proposed`. | Alpha must be committed before the data is seen. | relax the check in the fold |
+| B-7 | Dedup and sibling sets: `node_id` hashes canonical, parent, move and proposer, and each batch records its `sibling_set`. | Duplicate proposals collapse and the e-value can average over siblings. | change `node_id` inputs and bump the schema |
+| B-8 | The ledger wraps the graph (`MemoryLedger(graph)`, `RecordedLedger(store, inv, graph)`) instead of holding its own state. | One source of truth for what was seen. | give the ledger its own store |
+| B-9 | `RecordedGraph.resume(store, inv, grammar=None)` works without a grammar and verifies only the hash and shape. | Audit and replay should not need the model compiler. | require a grammar argument |
+```
+
+Lane C, statistics (`evidence.py`, `adequacy.py`, `belief.py`, `claim.py`, `budget.py`):
+
+```review-table
+| Id | Choice | Why | Reversal |
+| -- | ------ | --- | -------- |
+| C-1 | Alpha wealth: the root registers alpha as a pool, each batch takes half the parent's remaining pool split equally, and a node tests at half its share and passes the rest down (first batch of 4 tests at 0.003125, e >= 320). | A geometric split keeps the total spend under alpha for any expansion order. | constructor arguments `batch_fraction`, `own_fraction` |
+| C-2 | The plug-in e-value is exact at the plug-in null parameters and approximate against a composite null. | A fitted prequential ratio is the usable construction; the approximation is documented. | swap the rule implementation by config |
+| C-3 | `supported` needs the e threshold, an adequacy run that passed, status ok and no live rival with a larger cumulative e. | Support must not rest on an inadequate or beaten model. | `require_adequacy=False`, edit the rival check |
+| C-4 | `test` raises on stale data, the root cannot be tested, a null that cannot simulate is an error, and a node that cannot simulate gets e = 0. | Fail loudly on leaks and treat an unusable node as no evidence. | edit the guards in `claim.py` |
+| C-5 | SMC defaults are `particles=256, steps=8, moves=2`, with a budget of particles*(steps+1)*2 evaluations. | Enough accuracy to agree with Laplace within 1.4 nats at a bounded cost. | constructor arguments |
+| C-6 | Laplace uses ridge 1e-9*trace/k and caps log evidence at log L(theta-hat). | Keeps the Hessian invertible and the evidence from exceeding the likelihood bound. | constants in `LaplaceScorer` |
+| C-7 | Undeclared priors are log-uniform if lo > 0, else uniform. | A scale-free default for positive parameters. | declare priors explicitly in the spec |
+| C-8 | `PosteriorMass` gives unscored siblings the placeholder min(scored) - 1, retired and refuted nodes leave the denominator, and only nodes with the same observation set are compared. | Evidence is comparable only on the same data. | change the placeholder or the reference set |
+| C-9 | `PosteriorPredictiveAdequacy` uses a plug-in posterior predictive check. | Cheap and enough for an adequacy gate. | replicate from the posterior instead |
+| C-10 | `Chi2Adequacy` raises when n <= k. | The chi-square has no degrees of freedom. | return a not-run result |
+| C-11 | `Ledger` uses a 1e-12 tolerance and treats a zero limit as used. | Avoids float residue and makes a zero limit a hard stop. | constant in `budget.py` |
+| C-12 | The rule's wealth state is in memory only, so resume replays `register` calls in recorded order. | Registration is deterministic, so no extra event kind is needed. | persist wealth in an event |
+```
+
+Lane D, policies (`designer.py`, `objective.py`, `memory.py`, `search.py`, `policy.py`):
+
+```review-table
+| Id | Choice | Why | Reversal |
+| -- | ------ | --- | -------- |
+| D-1 | `ScalarObjective(expression, decision_space=None, sign=1, settings=None)` with a temporary evaluator. | A minimal objective until the grammar's evaluator is exposed. | constructor argument, swap the evaluator |
+| D-2 | `DecisionDesigner` uses covariance (JtJ+P)^-1 with prior precision from the quarter-range. | A proper prior keeps the covariance finite for weakly identified parameters. | constructor argument |
+| D-3 | `DecisionDesigner` ranks by expected regret with D = m*H draws. | Regret compares candidate experiments against the best decision per draw. | constructor argument `m` |
+| D-4 | Every `Ranked.detail` carries `cost_hours`. | The caller can compare designers on cost. | drop the key |
+| D-5 | Fallback markers: 1.0 for Disagreement falling to Fisher and 2.0 for Decision (NoObjective) falling to Disagreement. | The caller sees when a weaker designer answered. | remove the marker |
+| D-6 | Fisher on non-catalogue candidates wraps `rank_experiments` on a one-entry catalogue copy. | Reuses the existing ranking code unchanged. | write a direct Fisher routine |
+| D-7 | Failed hypotheses are counted in `detail["failed"]`. | Failures stay visible instead of silently dropping out. | remove the count |
+| D-8 | `EditedCandidates` varies one axis at a time. | Keeps the candidate set small and interpretable. | constructor argument `points` |
+| D-9 | `BestFirst` emits `claim` only when a `has_fresh` callable is given. | Without a freshness check a claim could be stale. | pass `has_fresh` |
+| D-10 | `BestFirst` expands scored, adopted and inadequate nodes, never underdetermined or supported. | An underdetermined node needs data and a supported node is done. | edit the status set |
+| D-11 | `LinearHistory` follows the highest-belief child from the first root. | A single deterministic lineage. | swap the search policy |
+| D-12 | `TriggeredEscalation` keeps its hold counter internally and `fired()` names the triggers. | Hysteresis (3 steps) prevents flapping and the names explain it. | constructor argument `hysteresis_steps` |
+| D-13 | `FixedOpenness` takes level 0..4, with level 0 closed. | Level 0 is the safe default for a fixed policy. | constructor argument |
+```
+
+### Lane E — agent integration (`discovery/harness.py`, `config.py`, `proposer.py`, `agent.py`)
+
+```review-table
+| Id | Choice | Why | Reversal |
+| --- | --- | --- | --- |
+| E-1 | The default playbook, base prompt and `DECISION_SCHEMA` are byte-identical; a separate `discovery` playbook and `DISCOVERY_DECISION_SCHEMA` carry the new actions. | The default text is pinned by the historical cassette, Rust's embedded copy and the SFT manifests (sha 09efc287…). | Merge the section into the default and re-record cassette and goldens. |
+| E-2 | The root is not adopted at construction; the working model is the root until an explicit `adopt`. | The fold forbids proposed→adopted; rule 9 still requires adoption. | Adopt the root in `build`. |
+| E-3 | Working-model keys are `incumbent:<id[:12]>`. | Keeps fit staleness correct across adopts. | Rename in `_discovery_root_variant`. |
+| E-4 | Claims use train-split observations only; fresh = unseen by the node and unused by its null's fit; reading facts is not exposure. | Facts are summaries (rule 3 applies to data, not digests). | Record a `facts` exposure purpose. |
+| E-5 | Openness costs 1 per new structure and caps `k`; a spent meter ends the run `budget_exhausted`. | Admission and a smaller `limits.openness` disagreed otherwise, adding children before the debit failed. | Change `budget_limits`. |
+| E-6 | Resume reproduces `facts()["discovery"]`, model, budget and measurements, not the whole facts dict. | Existing resume does not restore validation or ranking either. | Extend `_replay`. |
+| E-7 | `propose_measurement` records a normal proposal with `experiment: "measurement:<channel>"`, so approve/attach_data work unchanged. | Reuses the existing human-approval flow. | A dedicated proposal event. |
+| E-8 | Production costs are recomputed on resume from `PRODUCTION_COSTS` along the path (`_restore_production_costs`). | The `proposed` record carries no `production_cost`; without it resumed beliefs differ from the live run. | Add the field to the record (graph.py/workbook) and drop the workaround. |
+| E-9 | Tests use `k=3`; `add_state` fits can run 24–100 s (stiff) and there is no per-simulation timeout. | 60 s per test file. | Add a simulation timeout to the compiled simulator. |
+| E-10 | `escalate` records the tier and fired triggers in the step; no reasoner swap exists. | The policy object is single-tier today. | Two-tier `ReasonLanePolicy`. |
+```
+
+Known gaps left in place by lane E (each recorded in `improvements.md` #17–#20): `compile_for` in
+designer.py uses `dataclasses.replace(spec, observables=...)`, which the grammar refuses (worked around in
+`_MeteredGrammar`); `Designer.rank` implementations lack the declared `observations=` keyword; attaching
+data for a new measurement channel breaks incumbent fits; Rust embeds only the default playbook, so a
+`discovery`-pinned investigation resumes from Python only (DH-4).
+
+### Lane F — bench environment (`discovery/bench.py`, `studies/discovery-thermal.backtest/`)
+
+```review-table
+| Id | Choice | Why | Reversal |
+| --- | --- | --- | --- |
+| F-1 | The study example lives in `studies/`, not `examples/`. | `build.rs` embeds every file under `examples/` as a built-in and a Rust test lists the built-ins exactly; the Rust bench also ignores per-case truths and would generate plain thermal_rc data. | `git mv` plus the Rust test list and reader. |
+| F-2 | Per-case hidden truths sit in `[case.NAME.discovery.truth]` (`spec` grammar text or `project = "truths:attr"`), not `[system]`. | `[system]` is what the model is told and is shared by every case; both SDK readers require `[truth]` to be numeric. | Move the subtable once the readers accept it. |
+| F-3 | `expected_structure` accepts `truth` besides `root`, `none` and grammar text. | Avoids duplicating the truth spec. | Drop the alias. |
+| F-4 | Six cases: two extra out-of-grammar truths (`quantized-offset`, `transport-delay`) so every family has one. | The protocol requires an out-of-grammar case per family. | Edit `cases.toml`. |
+| F-5 | Recovery, wrong claim and false support are `None` for out-of-grammar cases; a validated run with no graph claims the root; an abstaining run is scored with the structure it ended on; differences pair runs by (case, seed) as baseline − arm. | Keeps abstention separate from error (review R10/G10). | Edit `score`/`summarise`. |
+| F-6 | Full arm uses `escalation = never` and `memory = retrieval`. | No two-tier reasoner exists yet; memory is a seam under test. | One line each in `example.toml`. |
+```
+
+Open from lane F: the budget `limits` are enforced for tokens by `MeteredReasoner`; simulations, steps and
+experiment hours rely on the harness ledger (lane E), and the `bare` arm sees only the project budgets.
+Five scripted smoke runs on synthetic data (no reasoner) exercised the path end to end; both discovery
+arms ended `inconclusive` on `planted-offset`, the `bare` arm validated the wrong structure (RMSE 0.30).
+
 ## Validation of the build
 
-Unit tests per seam with at least two implementations each. A fake-reasoner
-end-to-end test that proposes inside the grammar, scores, tests a claim on
-fresh synthetic data, adopts and stops with a `structure` claim. A simulation
-test that `EProcessRule` keeps the false-support rate under alpha across many
-random branches with adaptive expansion (the one test that matters most). A
-replay-equivalence test between `MemoryGraph` and `RecordedGraph`. Conformance
-goldens unchanged for existing kinds; `cargo test` for the validator change.
+What now passes on rwc-dev-01:
+
+- Grammar: 97 tests, including the closure gate over the bundled models.
+- Graph: 48 tests, including replay equivalence over MemoryStore and WorkbookStore, plus 87
+  Rust lib tests with shared vectors.
+- Statistics: 35 tests, including the false-support Monte Carlo.
+- Policies: 66 tests.
+- Full Python suite: 893 passed.
+
+The end-to-end fake-reasoner test and the bench environment are being built by lanes E and F.
 
 ## Review log
 
