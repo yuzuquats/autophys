@@ -303,7 +303,7 @@ fn two_investigations(wb: &Workbook) {
 /// default playbook). Python pins the same value in
 /// `sdks/python/tests/discovery/test_config.py`; a change re-keys
 /// `reasoner/spark-oscillator.jsonl`.
-const PROMPT_SHA256: &str = "af96fdfa511021a7a2477072c7fdb1072acf6ae79e94d9eb0d3b390c8d22a595";
+const PROMPT_SHA256: &str = "d65b4bf2ebd12258d23c39873a51d0084aa212b13d3703fbf090201427f89d80";
 /// The prompt `python/reason-replayed.ap-workbook` was recorded under.
 const HISTORICAL_PROMPT_SHA256: &str =
     "09efc2870fb45534b39ccf17039f027a18e4ba28c395459dbd0e81623dc91802";

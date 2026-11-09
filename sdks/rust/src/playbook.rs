@@ -127,7 +127,7 @@ mod tests {
         assert_eq!(p.version, "2");
         assert_eq!(
             p.sha256,
-            "37426cf844e50c308fc971696f40671d0262b8ed28c90f6b6ff92f252bdf6b01"
+            "384e40587f5fc8fe8e3ba4b795178d0c2b5226a487c2babe8380fb0f71be0bd0"
         );
         let python = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../python/src/autophys/playbooks/default/SKILL.md");

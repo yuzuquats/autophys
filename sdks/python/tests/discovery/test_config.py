@@ -114,7 +114,7 @@ def test_one_prompt_schema_and_playbook_list_every_action():
     # Pinned also by Rust tests/conformance.rs (PROMPT_SHA256); the shared cassette
     # tests/conformance/reasoner/spark-oscillator.jsonl is keyed by it (OQ-4, 2026-11-08).
     assert hashlib.sha256(prompt.encode()).hexdigest() == \
-        "af96fdfa511021a7a2477072c7fdb1072acf6ae79e94d9eb0d3b390c8d22a595"
+        "d65b4bf2ebd12258d23c39873a51d0084aa212b13d3703fbf090201427f89d80"
     assert DECISION_SCHEMA["properties"]["action"]["enum"] == list(ACTIONS) and len(ACTIONS) == 16
     assert all(f"- {a}:" in prompt for a in ACTIONS) and "structure (" in prompt and "## Discovery" in prompt
     assert set(DISCOVERY_ACTIONS) < set(ACTIONS)

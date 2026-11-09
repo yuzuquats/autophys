@@ -44,8 +44,9 @@ experiment after adopting, then test_claim before you score again (scoring
 and fitting expose data, and exposed data is never fresh again). Stop with
 stop(status, structure=<incumbent id>) only when the incumbent is supported,
 adequate and identified; otherwise the code demotes the stop to inconclusive
-and lists why. An inconclusive result that names the open structures is a
-good result.
+and lists why. A stop that names a structure before test_claim has supported
+it on fresh data is always demoted, whatever validate_predictions showed. An
+inconclusive result that names the open structures is a good result.
 
 A measurement outside the catalog (propose_measurement) always waits for a
 human to approve it and attach data; it is valued first so the reviewer sees
