@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import time
 from collections import Counter
 from copy import deepcopy
 from typing import Any, Mapping, Sequence
@@ -142,7 +143,7 @@ class DiscoveryHarness:
                  seed: int = 0, reasoner: Any = None, resume: bool = False, call_budget: Any = None,
                  limits: Mapping[str, float | None] | None = None,
                  fixed: Mapping[str, float] | None = None) -> None:
-        from .config import DEFAULT_SIMULATION_TIMEOUT_S, resolve, root_text
+        from .config import DEFAULT_SCORE_TIMEOUT_S, DEFAULT_SIMULATION_TIMEOUT_S, resolve, root_text
 
         self.budget = Ledger(limits or {})
         seams = resolve(config, experiments=project.simulator.experiments, seed=seed,
@@ -151,6 +152,7 @@ class DiscoveryHarness:
         self.investigation_id, self.seed = investigation_id, seed
         self.raw_grammar = seams["grammar"]
         self.timeout_s = float(getattr(config, "simulation_timeout_s", DEFAULT_SIMULATION_TIMEOUT_S))
+        self.score_timeout_s = float(getattr(config, "score_timeout_s", DEFAULT_SCORE_TIMEOUT_S))
         self.grammar = _MeteredGrammar(self.raw_grammar, call_budget, self.timeout_s, fixed=fixed)
         for key in ("proposer", "scorer", "adequacy", "belief", "claim", "generator", "memory", "search",
                     "authorization", "escalation"):
@@ -331,7 +333,13 @@ class DiscoveryHarness:
 
     # --- actions ----------------------------------------------------------
     def score(self, train: Sequence[Observation], seed: int) -> dict:
-        """Evidence, adequacy and identifiability on every live node not yet scored on ``train``."""
+        """Evidence, adequacy and identifiability on every live node not yet scored on ``train``.
+
+        One call has a wall-clock budget, ``discovery.score_timeout_s`` (OQ-7): the first structure is
+        always scored; once the budget is spent no further structure is started, the result carries the
+        partial scores with ``score_timeout: true`` and the ids left ``unscored`` (still live, not retired),
+        and the step trace records the budget, the elapsed time and both counts.
+        """
         if not train:
             raise Refused("no train observations to score on")
         ids = Counter(observation_id(o) for o in train)
@@ -341,13 +349,23 @@ class DiscoveryHarness:
         if pending:
             self.expose("score", train)
         rows: list[dict] = []
-        for node in pending:
+        unscored: list[str] = []
+        started = time.monotonic()
+        for i, node in enumerate(pending):
+            if rows and time.monotonic() - started > self.score_timeout_s:
+                unscored = [n.id for n in pending[i:]]
+                break
             rows.append(self._score_one(node, train, seed + len(rows)))
         beliefs = self.belief.update(self.graph.snapshot())
         for row in rows:
             row["belief"] = beliefs[row["id"]].mass if row["id"] in beliefs else 0.0
-        return {"scored": rows, "up_to_date": len(self.graph.live()) - len(rows), "scorer": self.scorer.id,
-                "adequacy": self.adequacy.id}
+        out = {"scored": rows, "up_to_date": len(live) - len(pending), "scorer": self.scorer.id,
+               "adequacy": self.adequacy.id}
+        if unscored:
+            out.update({"score_timeout": True, "unscored": unscored})
+            self.note(score_timeout={"limit_s": self.score_timeout_s, "elapsed_s": time.monotonic() - started,
+                                     "scored": len(rows), "unscored": len(unscored)})
+        return out
 
     def _score_one(self, node: Node, train: Sequence[Observation], seed: int) -> dict:
         spec = node.proposal.spec

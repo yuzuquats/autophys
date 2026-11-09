@@ -255,6 +255,26 @@ def test_initial_working_model_has_the_simulation_timeout(free):
     assert inv.sim.budget is inv.call_budget
 
 
+def test_retiring_a_scoring_failure_does_not_change_up_to_date_count(monkeypatch):
+    from autophys.discovery.types import DiscoveryError
+
+    inv = investigation(MemoryStore())
+    h = inv.discovery
+    act(inv, "score_hypotheses")
+    child, = act(inv, "propose_model", k=1)["proposed"]
+    compile_spec = h.grammar.compile
+
+    def fail_child(spec, *args, **kwargs):
+        if spec.name == child["name"]:
+            raise DiscoveryError("child cannot be simulated")
+        return compile_spec(spec, *args, **kwargs)
+
+    monkeypatch.setattr(h.grammar, "compile", fail_child)
+    result = act(inv, "score_hypotheses")
+    assert result["scored"][0]["status"] == "retired"
+    assert result["up_to_date"] == 1
+
+
 def test_proposal_spend_survives_missing_step(store):
     from autophys.discovery.types import BudgetExhausted
 

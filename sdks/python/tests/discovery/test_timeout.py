@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from autophys.discovery import grammar as grammar_module
-from autophys.discovery.config import DEFAULT_SIMULATION_TIMEOUT_S, DiscoveryConfig
+from autophys.discovery import harness as harness_module
+from autophys.discovery.config import DEFAULT_SCORE_TIMEOUT_S, DEFAULT_SIMULATION_TIMEOUT_S, DiscoveryConfig
 from autophys.discovery.grammar import FormulaGrammar
 from autophys.discovery.types import DiscoveryError
 from autophys.simulator import SimulationBudgetExceeded, SimulationError, SimulationTimeout
@@ -150,3 +151,54 @@ def test_a_refinement_whose_fit_times_out_is_retired_not_raised(monkeypatch):
     others = [r for i, r in rows.items() if i != slow["id"]]
     assert others and all("error" not in r and "timeouts" not in r for r in others)
     assert h.step_trace()["timeouts"] == 1  # the step record carries the count
+
+
+# --- (e) the per-score wall budget (OQ-7, improvements #27) --------------------------
+
+def test_score_budget_config_default_and_round_trip():
+    cfg = DiscoveryConfig()
+    assert cfg.score_timeout_s == DEFAULT_SCORE_TIMEOUT_S == 120.0
+    assert "score_timeout_s" not in cfg.to_dict()  # recorded hashes are unchanged at the default
+    assert DiscoveryConfig.from_dict(cfg.to_dict()) == cfg
+    custom = DiscoveryConfig.from_dict({"score_timeout_s": 30})
+    assert custom.score_timeout_s == 30.0 and isinstance(custom.score_timeout_s, float)
+    assert custom.to_dict()["score_timeout_s"] == 30.0
+    assert DiscoveryConfig.from_dict(custom.to_dict()) == custom
+
+
+@pytest.mark.parametrize("bad", [0, 0.0, -1.0, math.inf, -math.inf, math.nan, None, True, "120"])
+def test_score_budget_config_refuses_a_missing_or_bad_limit(bad):
+    with pytest.raises(DiscoveryError, match="score_timeout_s"):
+        DiscoveryConfig(score_timeout_s=bad)
+    with pytest.raises(DiscoveryError, match="score_timeout_s"):
+        DiscoveryConfig.from_dict({"score_timeout_s": bad})
+
+
+def test_a_spent_score_budget_returns_partial_scores_and_leaves_the_rest_live(monkeypatch):
+    inv = investigation(MemoryStore(), score_timeout_s=0.5)
+    h = inv.discovery
+    assert h.score_timeout_s == 0.5
+    act(inv, "score_hypotheses")
+    kids = act(inv, "propose_model", k=3)["proposed"]
+    assert len(kids) >= 2
+    # every structure "takes" a second: the first is scored, the budget is then spent, the rest wait
+    clock = _Clock()
+    monkeypatch.setattr(harness_module, "time", clock)
+    out = act(inv, "score_hypotheses")
+    assert out["score_timeout"] is True
+    assert len(out["scored"]) == 1 and len(out["unscored"]) == len(kids) - 1
+    assert out["up_to_date"] == len(h.graph.live()) - len(kids)
+    scored = out["scored"][0]["id"]
+    assert scored not in out["unscored"]
+    for i in out["unscored"]:
+        node = h.graph.node(i)
+        assert node.status != "retired" and node.evidence is None  # unscored, not retired
+    trace = h.step_trace()["score_timeout"]
+    assert trace["limit_s"] == 0.5 and trace["scored"] == 1 and trace["unscored"] == len(kids) - 1
+    assert trace["elapsed_s"] > 0.5
+    # the next call, with a budget that cannot trip, scores what was left
+    monkeypatch.setattr(harness_module, "time", time)
+    h.score_timeout_s = math.inf
+    again = act(inv, "score_hypotheses")
+    assert "score_timeout" not in again and {r["id"] for r in again["scored"]} == set(out["unscored"])
+
