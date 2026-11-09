@@ -308,6 +308,7 @@ data for a new measurement channel breaks incumbent fits; Rust embeds only the d
 | F-5 | Recovery, wrong claim and false support are `None` for out-of-grammar cases; a validated run with no graph claims the root; an abstaining run is scored with the structure it ended on; differences pair runs by (case, seed) as baseline − arm. | Keeps abstention separate from error (review R10/G10). | Edit `score`/`summarise`. |
 | F-6 | Full arm uses `escalation = never` and `memory = retrieval`. | No two-tier reasoner exists yet; memory is a seam under test. | One line each in `example.toml`. |
 | F-7 | The outcome names the structure its `estimate` was fitted to (`estimate_structure`, `estimate_current`); when a run ends on an adopted structure without a refit, `score` gives the row no RMSE and sets `stale_estimate`, and `summarise` counts `stale_estimates` per arm. Calibration outcomes carry neither field. **Operator-decided, OQ-8 (2026-11-08).** | A fit of the previous structure is not the adopted structure's estimate; charging it to the arm's RMSE mean would move the study's headline number on a bookkeeping gap. The reasoner keeps the choice to refit (no automatic refit). | Refit on adopt (changes the action and the playbook), or demote a stop after an unrefit adopt. |
+| F-8 | `run_study.py --memory-corpus PASS_DIR...` seeds every memory-on run with the notes finished passes wrote (`build_corpus.py`: one `CorpusEntry` per run note, labelled with the run's family, duplicates dropped); the driver drops the entries of the case's own family before each run and the bench's same-family refusal stays as the guard. The corpus is fixed for the pass, so runs stay independent. The scripted plan (and so the fake reasoner) gains one `recall` step before `propose_model` in the discover branch, so the seam is exercised in every discovery arm (`null_memory` answers with no notes). **Operator-decided, OQ-10 (2026-11-08).** | Every run started with an empty corpus, so `null_memory` could not differ from `full` and the seam was unmeasured. | Share a growing corpus within an arm (changes the pre-registration), or drop the recall step. |
 ```
 
 Open from lane F: the budget `limits` are enforced for tokens by `MeteredReasoner`; simulations, steps and
@@ -448,6 +449,19 @@ when it reaches discovery but sometimes skips the claim test; Spark adopts corre
 models fix none of the study's numbers; they validate the loop, the records and the scoring path. The memory seam was
 not exercised: each run starts with an empty corpus (isolation), so `recall` had nothing to return, and the one note per
 run is the graph export written at the end.
+
+**4. Memory seam, seeded corpus** (`fake-memory-seed0`, OQ-10, `discovery-fake-reasoner`, planted-offset, arms
+`full` and `null_memory`, corpus built from `spark-seed0` and `glm-seed0`: 12 notes,
+thermal-lag 4, thermal-nonlinear 2, thermal-offset 6; the offset-family notes are dropped for this case).
+The full arm's `recall` returned three notes, all from the lag family (Spark planted-lag, Spark transport-delay, GLM
+planted-lag), and the next step's facts carried three `RECALL` lines; `null_memory` returned none. Both arms then ran
+the same plan: full validated, recovered=True, RMSE 0.051, 18 steps, 505 s; null_memory validated, recovered=True, RMSE 0.051, 18 steps, 400 s. The notes are graph exports (node ids, moves,
+parameter names), so what a reasoner can draw from them is a model question; the seam is now exercised and recorded.
+The full arm's k = 4 scoring step took 505 s of wall time
+in this pass against 22 s in `fake-reasoner-seed0` for the same four structures: the `add_state` fit landed in a stiff
+region where every simulation stays under the 20 s guard. The OQ-7 budget starts no structure after 120 s but does not
+cut a running one, so a single stiff structure can still take minutes; a deadline inside the fit is the follow-up
+(improvements #29).
 
 ## Review log
 

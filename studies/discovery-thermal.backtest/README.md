@@ -108,3 +108,14 @@ Seed 0, operator-authorised, evidence under `~/workspace/fleet/evidence/autophys
 * `spark-seed0/`: `reason` with muse-spark-1.3, arms full and bare; 12 runs, 0 errors, 9398 s, 669,402 tokens.
 
 Results and reading: `autophys.project.docs/content/discovery-harness.md`, "End-to-end validation, 2026-11-08".
+
+## Seeded memory (OQ-10, 2026-11-08)
+
+`build_corpus.py PASS_DIR...` turns the run notes of finished passes into a memory corpus (one entry per
+note, labelled with the run's family); `run_study.py --memory-corpus PASS_DIR...` seeds every memory-on
+run with it, dropping the case's own family first, and writes the manifest to `corpus.json`. The scripted
+plan recalls once before proposing, so every discovery arm exercises the seam.
+
+* `fake-memory-seed0/`: `discovery-fake-reasoner`, planted-offset, arms full and null_memory, corpus from
+  `spark-seed0` + `glm-seed0` (12 notes); full recalled three lag-family notes, null_memory none;
+  2 runs, 0 errors, 905 s.

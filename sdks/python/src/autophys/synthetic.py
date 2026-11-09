@@ -390,7 +390,9 @@ class DiscoveryScriptedPolicy:
       score_hypotheses, so structures are judged on more than the case's opening run;
     * the root passed its adequacy check: :class:`~autophys.agent.ScriptedPolicy`'s calibration sequence
       from there (sensitivity -> rank -> request -> refit -> validate -> stop), claiming no structure;
-    * otherwise: propose_model(k=4) -> score_hypotheses -> adopt the highest-belief ``scored`` child ->
+    * otherwise: recall (one query naming the root and its misfit; OQ-10, so the memory seam is exercised:
+      ``null_memory`` answers with no notes, a seeded retrieval memory with up to three) ->
+      propose_model(k=4) -> score_hypotheses -> adopt the highest-belief ``scored`` child ->
       optimize_parameters -> rank_discriminating -> request_experiment (fresh data for the claim) ->
       test_claim(adopted) -> optimize_parameters -> validate_predictions -> stop(validated, structure=adopted).
       When no child is adoptable and the data-first block has not run, it runs then and adoption is retried.
@@ -478,6 +480,10 @@ class DiscoveryScriptedPolicy:
             self.branch = "adequate" if self._incumbent_adequate(d) else "discover"
         if self.branch == "adequate":
             return self.calibration._choose(f)
+        if "recall" not in self.done:
+            return dec("recall", "recall", {"query": f"{d['incumbent']['name']} inadequate misfit refinement "
+                                                      "offset lag term exponent supported"},
+                       "notes from earlier investigations before refining")
         if "propose" not in self.done:
             return dec("propose", "propose_model", {"k": self.k}, "the root failed adequacy: refine it")
         if "score1" not in self.done:

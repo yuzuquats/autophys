@@ -5,6 +5,7 @@ Usage:
                       [--arms a,b] [--cases n1,n2] [--seeds 0,1,2]
                       [--route baseten|meta|muse --model NAME [--effort E] [--max-tokens N]
                        [--tokens-limit N] [--system-role developer|system]]
+                      [--memory-corpus PASS_DIR [PASS_DIR ...]]
 
 Supersedes ``smoke.py`` (kept as the record of the seed-0 smoke pass). Every run is
 ``BenchEnvironment.run`` on a case of ``example.toml`` under one arm and seed, and writes into DIR, never the
@@ -16,7 +17,14 @@ checkout:
 * ``timing.csv``: seed, case, arm, wall seconds, simulations, steps, tokens, status (failed runs included);
 * ``errors.jsonl``: one record per run that raised (the pass continues);
 * ``summary.json``: ``summarise(rows)`` plus a ``pass`` block (policy, route, model, seeds, runs, errors,
-  wall seconds, total tokens).
+  wall seconds, total tokens, corpus size);
+* ``corpus.json`` (with ``--memory-corpus``): the seed corpus manifest, ``build_corpus.py``'s output.
+
+``--memory-corpus`` (OQ-10, 2026-11-08) seeds every memory-on run's retrieval memory with the notes of
+finished passes (``build_corpus.py``); before each run the entries of the case's own family are dropped,
+so a run never recalls its own task, and the bench still refuses a same-family entry as the guard. The
+corpus is fixed for the pass, so runs stay independent. Arms with memory off (``null_memory``, ``bare``)
+ignore it.
 
 Policies: ``discovery-scripted`` is the fixed no-LLM plan; ``discovery-fake-reasoner`` is the same plan
 driven through the reason lane from the rendered text only (no network); ``reason`` asks a live model and
@@ -89,6 +97,8 @@ def parser() -> argparse.ArgumentParser:
                       help="token meter limit per run, every arm (overrides [discovery.limits] tokens)")
     live.add_argument("--system-role", choices=("developer", "system"),
                       help="role the system prompt is sent as (GLM needs system)")
+    p.add_argument("--memory-corpus", nargs="+", metavar="PASS_DIR",
+                   help="finished pass directories whose run notes seed every memory-on run (OQ-10)")
     return p
 
 
@@ -123,6 +133,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.tokens_limit is not None:
         limits["tokens"] = args.tokens_limit
     env = BenchEnvironment(b.discovery, out / "runs", limits=limits or None)
+    corpus: list = []
+    if args.memory_corpus:
+        from build_corpus import corpus_entries, manifest
+
+        families = {c.name: c.discovery.family for c in b.cases if c.discovery is not None}
+        corpus = corpus_entries(args.memory_corpus, families=families)
+        if not corpus:
+            print("--memory-corpus: no run notes found under the given pass directories", file=sys.stderr)
+            return 2
     arms = _names(args.arms) or list(env.arms)
     cases = _names(args.cases) or [c.name for c in b.cases]
     unknown = [a for a in arms if a not in env.arms] + [c for c in cases if c not in {x.name for x in b.cases}]
@@ -140,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
         options["model_spec"] = ModelSpec("policy", args.route, args.model, args.effort, args.max_tokens)
 
     out.mkdir(parents=True, exist_ok=True)
+    if corpus:
+        (out / "corpus.json").write_text(json.dumps(manifest(corpus), indent=1, sort_keys=True) + "\n")
     rows_path, errors_path, timing_path = out / "rows.jsonl", out / "errors.jsonl", out / "timing.csv"
     label = f"{args.policy}" + (f" {args.route}/{args.model}" if args.policy == "reason" else "")
     print(f"[{time.strftime('%H:%M:%S')}] pass {label}: {len(args.seeds)} seed(s) x {len(cases)} case(s) x "
@@ -153,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         for seed in args.seeds:
             for name in cases:
                 ref = b.reference(b.case(name))
+                fam = b.case(name).discovery.family
+                env.memory_corpus = tuple(e for e in corpus if e.family != fam)  # never the case's own family
                 for arm in arms:
                     print(f"[{time.strftime('%H:%M:%S')}] start {name} / {arm} seed {seed}", flush=True)
                     t0 = time.perf_counter()
@@ -183,7 +206,8 @@ def main(argv: list[str] | None = None) -> int:
                        "model": args.model, "seeds": args.seeds, "arms": arms, "cases": cases,
                        "runs": len(rows), "errors": errors, "wall_s": time.perf_counter() - t_pass,
                        "tokens": sum(float(r.spent.get("tokens") or 0) for r in rows),
-                       "tokens_limit": env.limits.get("tokens")}
+                       "tokens_limit": env.limits.get("tokens"),
+                       "memory_corpus": {"passes": args.memory_corpus or [], "entries": len(corpus)}}
     (out / "summary.json").write_text(json.dumps(_clean(summary), sort_keys=True, indent=1) + "\n")
     print(f"[{time.strftime('%H:%M:%S')}] pass finished: {len(rows)} runs, {errors} errors, "
           f"{summary['pass']['wall_s']:.0f}s, {summary['pass']['tokens']:.0f} tokens", flush=True)

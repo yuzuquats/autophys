@@ -147,14 +147,14 @@ def test_inadequate_root_takes_data_first_then_discovers_and_claims_the_adopted_
     assert actions(log) == [
         "inspect_data", "optimize_parameters", "score_hypotheses",
         "rank_discriminating", "request_experiment", "optimize_parameters", "score_hypotheses",  # data first
-        "propose_model", "score_hypotheses", "adopt", "optimize_parameters",
+        "recall", "propose_model", "score_hypotheses", "adopt", "optimize_parameters",
         "rank_discriminating", "request_experiment", "test_claim", "optimize_parameters", "validate_predictions",
         "stop"]
     args = dict(zip(range(len(log)), (a for _, a in log)))
-    assert args[4] == {"experiment": "pulse"} and args[12] == {"experiment": "sine_slow"}
-    assert args[7] == {"k": 4}
+    assert args[4] == {"experiment": "pulse"} and args[13] == {"experiment": "sine_slow"}
+    assert args[7]["query"].startswith("thermal_rc ") and args[8] == {"k": 4}  # OQ-10: one recall, then refine
     # highest belief among *scored* children: add_term has more belief but is inadequate (not adoptable)
-    assert args[9] == {"node_id": OFFSET} and args[13] == {"node_id": OFFSET}
+    assert args[10] == {"node_id": OFFSET} and args[14] == {"node_id": OFFSET}
     assert log[-1] == ("stop", {"status": "validated", "summary": "discovery-scripted: claim the adopted structure",
                                 "structure": OFFSET})
     assert f["budget"]["experiments_left"] == 1
@@ -216,6 +216,7 @@ def test_no_adequacy_verdict_is_not_a_pass_and_nothing_adoptable_takes_data_then
     for _ in range(3):
         drv.step()
     score_root(f, adequate=None, status="scored")
+    assert drv.step().action == "recall"
     assert drv.step().action == "propose_model"  # no data-first: the root is cleanly scored
     assert drv.step().action == "score_hypotheses"
     for expected in ("rank_discriminating", "request_experiment", "optimize_parameters"):
@@ -235,8 +236,8 @@ def test_nothing_adoptable_after_the_data_block_ends_inconclusive():
     score_root(f, adequate=False)
     log = drv.run()
     assert actions(log) == ["inspect_data", "optimize_parameters", "score_hypotheses", "rank_discriminating",
-                            "request_experiment", "optimize_parameters", "score_hypotheses", "propose_model",
-                            "score_hypotheses", "stop"]
+                            "request_experiment", "optimize_parameters", "score_hypotheses", "recall",
+                            "propose_model", "score_hypotheses", "stop"]
     assert log[-1][1]["status"] == "inconclusive" and "structure" not in log[-1][1]
 
 
@@ -247,7 +248,7 @@ def test_one_experiment_left_skips_the_data_block():
     for _ in range(3):
         drv.step()
     score_root(f, adequate=False)
-    assert actions(drv.run())[3:] == ["propose_model", "score_hypotheses", "stop"]
+    assert actions(drv.run())[3:] == ["recall", "propose_model", "score_hypotheses", "stop"]
     assert drv.log[-1][1]["status"] == "inconclusive"
 
 
@@ -257,6 +258,7 @@ def test_a_refused_adoption_ends_inconclusive():
     for _ in range(3):
         decide(p, f)
     score_root(f, adequate=False)
+    assert decide(p, f).action == "recall"
     decide(p, f)
     propose_and_score(f)
     decide(p, f)
@@ -291,7 +293,7 @@ def test_no_catalogue_skips_data_design_and_request():
     for _ in range(3):
         drv.step()
     score_root(f, adequate=False)
-    assert actions(drv.run())[3:] == ["propose_model", "score_hypotheses", "adopt", "optimize_parameters",
+    assert actions(drv.run())[3:] == ["recall", "propose_model", "score_hypotheses", "adopt", "optimize_parameters",
                                       "test_claim", "optimize_parameters", "validate_predictions", "stop"]
 
 

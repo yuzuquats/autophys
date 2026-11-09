@@ -442,6 +442,46 @@ def test_the_bare_arm_runs_end_to_end_isolated_and_scored(study, tmp_path):
         env.run(ref, "bare", 0, policy="fake-reasoner")
 
 
+@needs_study
+def test_build_corpus_labels_notes_by_family_and_the_driver_filters_per_case(tmp_path):
+    """OQ-10: notes from finished passes become CorpusEntry items; a case never sees its own family."""
+    import importlib.util
+    import json as _json
+
+    spec = importlib.util.spec_from_file_location("build_corpus", STUDY / "build_corpus.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    pd = tmp_path / "pass-a"
+    for arm, case, fam, notes in (("full", "planted-lag-x", "thermal-lag", ["lag note", "lag note"]),
+                                  ("full", "planted-offset-x", "thermal-offset", ["offset note"]),
+                                  ("null_memory", "planted-lag-x", "thermal-lag", [])):
+        run = pd / "runs" / arm / case / "seed-0"
+        (run / "memory").mkdir(parents=True)
+        (run / "config.json").write_text(_json.dumps({"arm": arm, "case": case.rsplit("-", 1)[0], "family": fam}))
+        (run / "memory" / "memory.jsonl").write_text("".join(_json.dumps({"source": "inv", "text": t}) + "\n"
+                                                             for t in notes))
+    entries = mod.corpus_entries([pd])
+    assert [(e.family, e.export) for e in entries] == [("thermal-lag", "lag note"), ("thermal-offset", "offset note")]
+    assert entries[0].source == "pass-a/full/planted-lag-x/seed-0:inv"
+    assert mod.manifest(entries)["families"] == {"thermal-lag": 1, "thermal-offset": 1}
+    with pytest.raises(BenchError, match="differs"):
+        mod.corpus_entries([pd], families={"planted-lag": "thermal-offset"})
+    with pytest.raises(BenchError, match="not a pass directory"):
+        mod.corpus_entries([tmp_path])
+    # the driver's per-case filter: the offset case keeps only the lag note, and the bench accepts it
+    offset = _truth("planted-offset", "thermal-offset")
+    env = _env(tmp_path, memory_corpus=[e for e in entries if e.family != offset.family])
+    ctx = env.open_run("full", offset, 0)
+    try:
+        assert len(ctx.memory) == 1 and ctx.memory.recall("lag", 3)[0].text == "lag note"
+    finally:
+        ctx.close()
+    env.memory_corpus = tuple(entries)  # unfiltered: the bench refuses the leak (the guard)
+    with pytest.raises(BenchError, match="share its"):
+        env.open_run("full", offset, 1)
+
+
+
 
 @needs_study
 def test_full_arm_obeys_the_step_limit_in_its_manifest(study, tmp_path):
