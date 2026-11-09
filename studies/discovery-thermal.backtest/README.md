@@ -119,3 +119,4 @@ plan recalls once before proposing, so every discovery arm exercises the seam.
 * `fake-memory-seed0/`: `discovery-fake-reasoner`, planted-offset, arms full and null_memory, corpus from
   `spark-seed0` + `glm-seed0` (12 notes); full recalled three lag-family notes, null_memory none;
   2 runs, 0 errors, 905 s.
+* `haiku-seed0/`: `reason` with claude-haiku-5-5, arms full and bare, three cases, OQ-10 corpus; 6 runs, 0 errors, 1016 s, 624,908 tokens (OQ-11 probe).

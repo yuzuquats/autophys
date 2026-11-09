@@ -179,7 +179,7 @@ discovery actions as invalid decisions, since it has no harness (DH-4).
 | OQ-8 | what a run records after `adopt` without a refit (Spark planted-offset scored the root fit at RMSE 7.08; improvements #26) | **mark the estimate's structure; the bench scores an unrefit adopted structure as an abstention with no RMSE**; no automatic refit, reasoner agency unchanged | record field + `score`; not started |
 | OQ-9 | `stop(structure=)` before `test_claim` (GLM probe, GLM planted-lag; improvements #28) | **keep the rule-9 demotion and state it in the default playbook's Discovery section**; the harness never runs the test for the reasoner | done 2026-11-08: playbook v2 sentence added in both SDK copies and the Muse plugin snapshot; prompt sha256 now d65b4bf2ebd12258d23c39873a51d0084aa212b13d3703fbf090201427f89d80, playbook file sha256 384e40587f5fc8fe8e3ba4b795178d0c2b5226a487c2babe8380fb0f71be0bd0; cassette re-keyed mechanically from the golden's evidence texts, replies byte-identical, no live call |
 | OQ-10 | the memory seam is unmeasured: every run starts with an empty corpus so `null_memory` = `full` | **seed a fixed curated corpus** from finished runs into every memory-on run, excluding notes about the case being run; runs stay independent | bench run setup + study config; not started |
-| OQ-11 | next live run | **claude-haiku-5-5 probe authorized** after OQ-7..10 land: arms full and bare, planted-offset, planted-lag and one out-of-grammar case, seed 0 (six runs); the pre-registered study waits on its result and needs its own go | decided 2026-11-08 (second `/open-questions`) |
+| OQ-11 | next live run | **claude-haiku-5-5 probe authorized** after OQ-7..10 land: arms full and bare, planted-offset, planted-lag and one out-of-grammar case, seed 0 (six runs); the pre-registered study waits on its result and needs its own go | done 2026-11-08: see Haiku probe below; the study needs its own go |
 ```
 
 Routine rows in the lane tables (canonical-form details, SMC defaults, designer fallbacks, test `k`) were
@@ -462,6 +462,44 @@ in this pass against 22 s in `fake-reasoner-seed0` for the same four structures:
 region where every simulation stays under the 20 s guard. The OQ-7 budget starts no structure after 120 s but does not
 cut a running one, so a single stiff structure can still take minutes; a deadline inside the fit is the follow-up
 (improvements #29).
+
+## Haiku probe, 2026-11-08 (OQ-11)
+
+`haiku-seed0`: `reason` with claude-haiku-5-5 via the gateway (`system` role, 4000 completion tokens, 150k-token
+cap), arms `full` and `bare`, cases planted-offset, planted-lag and out-of-grammar, seed 0, run on HEAD 313e56ce with
+OQ-7..10 in place and the full arm seeded with the OQ-10 corpus built from `glm-seed0` and `spark-seed0` (six notes
+after the own-family filter). 6 runs, 0 errors, 1016 s, 624,908 tokens. Paired RMSE full − bare: -0.079, bootstrap CI [-0.253, +0.076].
+
+```review-table
+| Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bare | 0.342 | 3/3 | 0/2 | 0/0 | 0/2 | 94,146 | 19 |
+| full | 0.263 | 2/3 | 0/2 | 1/1 | 0/2 | 114,157 | 22 |
+```
+
+```review-table
+| Case | bare | full |
+| --- | --- | --- |
+| out-of-grammar | inconclusive (0.41) | inconclusive (0.49) |
+| planted-lag | inconclusive (0.31) | budget_exhausted (0.25) |
+| planted-offset | inconclusive (0.30) | validated, recovered (0.05) |
+```
+
+What the trajectories show (`summarize_pass.py haiku-seed0`). On planted-offset the full arm followed the playbook's
+order: fit, compare, score, propose, adopt (refused once while the child was still unscored, accepted after scoring),
+discriminating experiment, refit, validate, stop in 18 steps, `off_T` = 0.2977. It stopped `validated` with **no
+structure claimed**, saying in its summary that nothing was supported on fresh data, and it called `test_claim` in
+none of the six runs; the bench still counts the row as recovered because the validated working model equals the
+truth (F-5). The bare arm on the same case stopped inconclusive instead of validating the wrong structure, which both
+GLM's and Spark's bare arms had done. On planted-lag the full arm scored the `add_state` child inadequate after
+`pulse` (improvements #22) and spent its 24 steps on offset children; no claim. Both out-of-grammar runs abstained.
+Haiku never called `recall` although the corpus was loaded, so the memory seam was present but unused.
+
+**Reading.** A competent model follows the playbook to recovery on the in-grammar offset case in two minutes and does
+not overclaim anywhere, so the harness is not what stopped GLM and Spark. The OQ-9 sentence had a side effect worth
+measuring: the model avoided structure claims altogether rather than running the claim test, so the study's
+false-support rate cannot be measured on a model that never claims (improvements #30). The pre-registered study can
+run on claude-haiku-5-5; the planted-lag miss is the designer/adequacy question (#22), not a model question.
 
 ## Review log
 
