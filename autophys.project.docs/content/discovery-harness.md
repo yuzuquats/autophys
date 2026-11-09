@@ -175,10 +175,16 @@ discovery actions as invalid decisions, since it has no harness (DH-4).
 | OQ-4 | E-1 separate discovery playbook | **changed: fold into the default** | update cassette, Rust golden, SFT manifests; one schema |
 | OQ-5 | F-1 study under `studies/` | keep | `git mv` when the Rust bench learns discovery cases |
 | OQ-6 | run the pre-registered study? | **scripted one-seed smoke pass authorized** (no reasoner, rwc-dev-01) | done 2026-11-08: see Smoke pass below; a larger run needs a new go |
+| OQ-7 | bound the cost of `score_hypotheses` (E-11 guard alone let two Spark runs take 34 and 97 min; improvements #27) | **per-score wall budget** beside the 20 s per-simulation guard, default ≈120 s, configurable; a tripped score returns partial results and the step records `score_timeout` | implement in the scorer; omitted from recorded hashes at the default like E-11; not started |
+| OQ-8 | what a run records after `adopt` without a refit (Spark planted-offset scored the root fit at RMSE 7.08; improvements #26) | **mark the estimate's structure; the bench scores an unrefit adopted structure as an abstention with no RMSE**; no automatic refit, reasoner agency unchanged | record field + `score`; not started |
+| OQ-9 | `stop(structure=)` before `test_claim` (GLM probe, GLM planted-lag; improvements #28) | **keep the rule-9 demotion and state it in the default playbook's Discovery section**; the harness never runs the test for the reasoner | one playbook sentence; re-pin prompt hash, cassette, Rust golden as in OQ-4; not started |
+| OQ-10 | the memory seam is unmeasured: every run starts with an empty corpus so `null_memory` = `full` | **seed a fixed curated corpus** from finished runs into every memory-on run, excluding notes about the case being run; runs stay independent | bench run setup + study config; not started |
+| OQ-11 | next live run | **claude-haiku-5-5 probe authorized** after OQ-7..10 land: arms full and bare, planted-offset, planted-lag and one out-of-grammar case, seed 0 (six runs); the pre-registered study waits on its result and needs its own go | decided 2026-11-08 (second `/open-questions`) |
 ```
 
 Routine rows in the lane tables (canonical-form details, SMC defaults, designer fallbacks, test `k`) were
-not walked; they remain agent-chosen and open to review on request.
+not walked; they remain agent-chosen and open to review on request. OQ-7..11 were walked in a second
+`/open-questions` on 2026-11-08 after the end-to-end validation below; E-11 stays and gains the OQ-7 budget.
 
 ## What is not built now
 
