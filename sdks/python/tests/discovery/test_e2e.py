@@ -16,7 +16,7 @@ import re
 import numpy as np
 import pytest
 
-from autophys.agent import Investigation, ReasonLanePolicy
+from autophys.agent import Decision, Investigation, ReasonLanePolicy
 from autophys.data import Dataset
 from autophys.discovery.config import DiscoveryConfig
 from autophys.models import thermal_rc
@@ -128,7 +128,9 @@ def test_offset_is_discovered_supported_and_claimed(store):
     assert out.alpha_spent and 0 < out.alpha_spent <= project.discovery.alpha
     assert out.censored_proposals == 0
     d = out.to_dict()
-    assert {"structure", "structures_tried", "alpha_spent", "censored_proposals"} <= set(d)
+    assert {"structure", "structures_tried", "alpha_spent", "censored_proposals", "estimate_structure",
+            "estimate_current"} <= set(d)
+    assert out.estimate_structure == adopted["id"] and out.estimate_current is True  # refit after adopt
     offset = next(v for k, v in out.estimate.items() if k.startswith("off"))
     assert abs(offset - 1.0) < 0.1
     node = next(n for n in facts["nodes"] if n["id"] == adopted["id"])
@@ -186,6 +188,26 @@ def test_measurement_proposal_returns_awaiting_data(store):
     again = Investigation.resume(project, store, out.investigation, policy=policy())
     assert again.pending == inv.pending
 
+
+
+def test_validated_stop_requires_fit_of_current_model(store):
+    project, ds, runner = case(offset=0)
+    inv = Investigation(project, ds, runner, policy=policy(), store=store)
+    h = inv.discovery
+    inv._dispatch(Decision("h", [], "score_hypotheses", {}, "i"))
+    kids = inv._dispatch(Decision("h", [], "propose_model", {"k": 3}, "i"))["proposed"]
+    inv._dispatch(Decision("h", [], "score_hypotheses", {}, "i"))
+    offset = next(k["id"] for k in kids if k["production"] == "add_offset")
+    replies = iter([decision("adopt", {"node_id": offset}), decision("optimize_parameters", {}),
+                    decision("analyze_sensitivity", {}), decision("validate_predictions", {}),
+                    decision("adopt", {"node_id": h.root_id}), decision("stop", {"status": "validated"})])
+    inv.policy = ReasonLanePolicy(FakeReasoner(lambda _: next(replies)))
+    out = inv.run()
+    steps = store.records(inv.id, "step")
+    assert steps[3].payload["result"]["passed"] is True
+    assert steps[4].payload["result"]["adopted"] == h.root_id
+    assert out.status == "inconclusive" and out.estimate_current is False
+    assert out.reasons and not out.identified
 
 
 def test_alpha_exhaustion_persists_no_claim_live_or_on_resume(store):

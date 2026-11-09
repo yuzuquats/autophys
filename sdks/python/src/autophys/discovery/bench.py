@@ -61,6 +61,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 
 from .budget import Ledger, MeteredReasoner, reply_tokens
+from ..synthetic import estimate_eligible
 
 #: Seams chosen by implementation name. Values are the implementations' ``id``s where they have one.
 SEAMS: tuple[str, ...] = ("graph", "proposer", "evidence", "adequacy", "belief", "claim", "candidates", "designer",
@@ -530,6 +531,9 @@ class EndpointRow:
     proposals: int
     claimed: str | None
     spent: dict = field(default_factory=dict)
+    #: OQ-8: the outcome's ``estimate`` was fitted to a structure other than the one the run ended on (an
+    #: ``adopt`` without a refit); the row is scored as an abstention with no ``test_rmse``.
+    stale_estimate: bool = False
 
 
 def _get(obj, key: str, default=None):
@@ -560,7 +564,8 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
       of the claimed structure at the outcome's estimate, on the
       held-out test runs (``simulator`` when given, else the claimed node's compiled spec, else
       ``root_simulator``; an abstaining run is predicted with the incumbent it ended on); NaN when there is
-      no estimate or it lacks the structure's parameters.
+      no estimate or it lacks the structure's parameters, and NaN with ``stale_estimate`` when the outcome
+      says its estimate is not the working model's fit (``estimate_current`` false, OQ-8).
     * the claimed structure: the graph node the outcome names, else the root (a validated run without a
       graph claims the model it was given); none when the outcome is ``inconclusive``.
     * ``censored`` / ``proposals``: refused proposer outputs, and all proposer outputs (accepted refinements
@@ -573,7 +578,11 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
 
     g = grammar or FormulaGrammar()
     status = str(_get(outcome, "status", ""))
-    abstained = status != "validated"
+    estimate = dict(_get(outcome, "estimate", None) or {})
+    flagged = _get(outcome, "stale_estimate", False)
+    eligible = estimate_eligible(estimate_current=_get(outcome, "estimate_current"), stale_estimate=flagged)
+    stale = not eligible and bool(estimate or flagged)
+    abstained = status != "validated" or stale
     node = claimed_node(outcome, export)
     if abstained:
         claimed_text = None
@@ -591,8 +600,9 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
         supported = [n for n in (export or {}).get("nodes", []) if n.get("status") == "supported"]
         false_support = any(n["spec"]["canonical"] != expected for n in supported)
 
-    estimate = dict(_get(outcome, "estimate", None) or {})
-    if test_rmse is None:
+    if not eligible:
+        test_rmse = float("nan")
+    elif test_rmse is None:
         test_rmse = float("nan")
         sim = simulator
         if sim is None and node is not None:
@@ -620,7 +630,7 @@ def score(outcome, evaluator, truth: CaseTruth, *, root_text: str, root_simulato
     return EndpointRow(arm=arm, case=truth.case, family=truth.family, seed=int(seed), in_grammar=truth.in_grammar,
                        status=status, test_rmse=test_rmse, recovered=recovered, abstained=abstained, wrong_claim=wrong,
                        false_support=false_support, censored=censored, proposals=proposals, claimed=claimed,
-                       spent=spent)
+                       spent=spent, stale_estimate=stale)
 
 
 # --------------------------------------------------------------------------
@@ -676,13 +686,15 @@ def summarise(rows: Sequence[EndpointRow], *, baseline: str = "full", seed: int 
         arms.setdefault(r.arm, []).append(r)
     out: dict[str, Any] = {"arms": {}, "differences": {}, "baseline": baseline}
     for arm, rs in arms.items():
-        rmse = np.array([r.test_rmse for r in rs], dtype=float)
+        rmse = np.array([r.test_rmse for r in rs if estimate_eligible(stale_estimate=r.stale_estimate)],
+                        dtype=float)
         finite = rmse[np.isfinite(rmse)]
         censored, proposals = sum(r.censored for r in rs), sum(r.proposals for r in rs)
         out["arms"][arm] = {
             "runs": len(rs),
             "test_rmse_mean": float(finite.mean()) if finite.size else None,
             "test_rmse_n": int(finite.size),
+            "stale_estimates": sum(1 for r in rs if r.stale_estimate),
             "abstain": _rate([r.abstained for r in rs]),
             "error": _rate([r.wrong_claim for r in rs]),
             "recovery": _rate([r.recovered for r in rs]),
@@ -693,11 +705,13 @@ def summarise(rows: Sequence[EndpointRow], *, baseline: str = "full", seed: int 
                            for k in sorted({k for r in rs for k in r.spent})},
         }
     if baseline in arms:
-        base = {(r.case, r.seed): r.test_rmse for r in arms[baseline]}
+        base = {(r.case, r.seed): r.test_rmse for r in arms[baseline]
+                if estimate_eligible(stale_estimate=r.stale_estimate)}
         for arm, rs in arms.items():
             if arm == baseline:
                 continue
-            pairs = [(base[(r.case, r.seed)], r.test_rmse) for r in rs if (r.case, r.seed) in base]
+            pairs = [(base[(r.case, r.seed)], r.test_rmse) for r in rs
+                     if (r.case, r.seed) in base and estimate_eligible(stale_estimate=r.stale_estimate)]
             out["differences"][arm] = {"metric": "test_rmse", **bootstrap_difference(
                 [p[0] for p in pairs], [p[1] for p in pairs], seed=seed, resamples=resamples)}
     return out

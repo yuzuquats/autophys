@@ -100,6 +100,30 @@ def test_rules_in_order_score_propose_register_adopt_and_guard(store):
     assert {n.id: n.proposal.spec.production_cost for n in again.graph.nodes()} == costs
 
 
+def test_outcome_names_the_structure_its_estimate_belongs_to(store):
+    """OQ-8: an ``adopt`` without a refit leaves the previous structure's fit as the estimate, and the outcome says so."""
+    import time as _time
+
+    inv = investigation(store)
+    h = inv.discovery
+    act(inv, "optimize_parameters")
+    act(inv, "score_hypotheses")
+    kids = act(inv, "propose_model", k=3)["proposed"]
+    act(inv, "score_hypotheses")
+    offset = next(k["id"] for k in kids if k["production"] == "add_offset")
+    before = inv._finish("inconclusive", ["probe"], _time.perf_counter())
+    assert before.estimate_structure == h.root_id and before.estimate_current is True
+    act(inv, "adopt", node_id=offset)
+    stale = inv._finish("inconclusive", ["probe"], _time.perf_counter(), structure=offset)
+    assert stale.estimate_structure == h.root_id and stale.estimate_current is False
+    assert stale.model == h.model_key(offset) and "off_T" not in stale.estimate
+    d = stale.to_dict()
+    assert d["estimate_structure"] == h.root_id and d["estimate_current"] is False
+    act(inv, "optimize_parameters")
+    fresh = inv._finish("inconclusive", ["probe"], _time.perf_counter(), structure=offset)
+    assert fresh.estimate_structure == offset and fresh.estimate_current is True and "off_T" in fresh.estimate
+
+
 def test_fixed_openness_zero_refuses_structure_moves(store):
     inv = investigation(store, authorization="fixed:0")
     act(inv, "score_hypotheses")

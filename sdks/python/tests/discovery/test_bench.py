@@ -305,6 +305,16 @@ def test_score_grades_recovered_abstained_wrong_and_false_support(offset_case, s
     row = score({"status": "validated", "estimate": {"C": 500.0}}, ev, null, **kw)
     assert np.isnan(row.test_rmse)  # an estimate missing the structure's parameters is not scored
 
+    # OQ-8: an estimate the outcome marks as another structure's fit scores no RMSE (an abstention)
+    out = {"status": "inconclusive", "estimate": {"C": 500.0, "R": 2.0}, "estimate_current": False,
+           "estimate_structure": "root"}
+    row = score(out, ev, null, **kw)
+    assert np.isnan(row.test_rmse) and row.stale_estimate is True and row.status == "inconclusive"
+    row = score({**out, "estimate_current": True}, ev, null, **kw)
+    assert np.isfinite(row.test_rmse) and row.stale_estimate is False
+    row = score({"status": "inconclusive", "estimate": {"C": 500.0, "R": 2.0}}, ev, null, **kw)
+    assert row.stale_estimate is False  # a calibration outcome has no provenance fields: unchanged
+
 
 @needs_study
 def test_proposals_exclude_the_root_and_count_each_output_once(offset_case, study):
@@ -346,6 +356,7 @@ def test_summarise_known_numbers_and_a_paired_bootstrap():
     worse = [_row("random_designer", s, r.test_rmse + 0.02 + 0.002 * rng.standard_normal()) for s, r in
              enumerate(full)]
     out = summarise(full + worse, seed=1)
+    assert out["arms"]["full"]["stale_estimates"] == 0
     f = out["arms"]["full"]
     assert f["runs"] == 10 and f["abstain"]["rate"] == pytest.approx(0.3)
     assert f["false_support"]["k"] == 1 and f["false_support"]["n"] == 10
@@ -536,3 +547,80 @@ def test_endpoint_uses_the_selected_simulator(study, tmp_path, monkeypatch, arm)
     else:
         # The full arm without an explicit adopt uses its compiled working root.
         assert sim.fn.__module__ == "autophys.discovery.grammar"
+
+@needs_study
+def test_live_unrefit_adoption_has_no_estimate_metrics(study, tmp_path, monkeypatch):
+    from autophys import synthetic
+    from autophys.agent import Decision
+    from autophys.discovery.proposer import GrammarProposer
+
+    propose = GrammarProposer.propose
+
+    def offset_only(self, snapshot, node_id, adequacy, k, **kwargs):
+        children, rejected, trace = propose(self, snapshot, node_id, adequacy, 3, **kwargs)
+        return [p for p in children if p.production == "add_offset"], rejected, trace
+
+    monkeypatch.setattr(GrammarProposer, "propose", offset_only)
+
+    class Policy:
+        def __init__(self):
+            self.steps = 0
+
+        def decide(self, facts):
+            discovery = facts["discovery"]
+            self.steps += 1
+            if self.steps == 1:
+                action, args = "request_experiment", {"experiment": "pulse"}
+            elif self.steps == 2:
+                action, args = "optimize_parameters", {"n_starts": 1}
+            elif self.steps in (3, 5):
+                action, args = "score_hypotheses", {}
+            elif self.steps == 4:
+                action, args = "propose_model", {"k": 3}
+            elif self.steps == 6:
+                child = next(n for n in discovery["nodes"] if n["parent"] and "offset" in n["name"])
+                action, args = "adopt", {"node_id": child["id"]}
+            else:
+                assert discovery["incumbent"]["adopted"], facts["history"]
+                action, args = "stop", {"status": "inconclusive"}
+            return Decision("h", [], action, args, "i"), {}
+
+    calls = []
+    original = synthetic.Evaluator.test_rmse
+
+    def observe_rmse(evaluator, sim, estimate):
+        calls.append(estimate)
+        return original(evaluator, sim, estimate)
+
+    monkeypatch.setattr(synthetic.Evaluator, "test_rmse", observe_rmse)
+    monkeypatch.setitem(synthetic.POLICIES, "unrefit-adoption", Policy)
+    row = _env(tmp_path).run(study.reference(study.case("planted-offset")), "full", 0, "unrefit-adoption")
+    assert row.stale_estimate
+    assert not calls
+    assert np.isnan(row.test_rmse)
+    assert summarise([row])["arms"]["full"]["test_rmse_n"] == 0
+
+
+@needs_study
+@pytest.mark.parametrize("provenance", [{"estimate_current": False}, {"stale_estimate": True}])
+def test_supplied_rmse_cannot_bypass_outcome_eligibility(offset_case, provenance):
+    truth, view, evaluator = offset_case
+    row = score({"status": "inconclusive", "estimate": {"C": 500.0, "R": 2.0}, **provenance},
+                evaluator, truth, root_text=ROOT, root_simulator=view.simulator, test_rmse=1.0)
+    assert row.stale_estimate and np.isnan(row.test_rmse)
+
+
+@pytest.mark.parametrize("side", ["full", "bare"])
+def test_summary_excludes_poisoned_stale_rows_on_either_side(side):
+    from dataclasses import replace
+
+    rows = [_row(arm, seed, err) for arm, errors in {"full": (1.0, 2.0), "bare": (2.0, 4.0)}.items()
+            for seed, err in enumerate(errors)]
+    rows = [replace(row, stale_estimate=True, test_rmse=1e9, abstained=True)
+            if row.arm == side and row.seed == 0 else row for row in rows]
+    summary = summarise(rows, resamples=10)
+    assert summary["arms"][side]["test_rmse_n"] == 1
+    assert summary["arms"][side]["test_rmse_mean"] == (2.0 if side == "full" else 4.0)
+    assert summary["arms"][side]["stale_estimates"] == 1
+    assert summary["differences"]["bare"]["pairs"] == 1
+    assert summary["differences"]["bare"]["estimate"] == -2.0

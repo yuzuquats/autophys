@@ -307,6 +307,7 @@ data for a new measurement channel breaks incumbent fits; Rust embeds only the d
 | F-4 | Six cases: two extra out-of-grammar truths (`quantized-offset`, `transport-delay`) so every family has one. | The protocol requires an out-of-grammar case per family. | Edit `cases.toml`. |
 | F-5 | Recovery, wrong claim and false support are `None` for out-of-grammar cases; a validated run with no graph claims the root; an abstaining run is scored with the structure it ended on; differences pair runs by (case, seed) as baseline − arm. | Keeps abstention separate from error (review R10/G10). | Edit `score`/`summarise`. |
 | F-6 | Full arm uses `escalation = never` and `memory = retrieval`. | No two-tier reasoner exists yet; memory is a seam under test. | One line each in `example.toml`. |
+| F-7 | The outcome names the structure its `estimate` was fitted to (`estimate_structure`, `estimate_current`); when a run ends on an adopted structure without a refit, `score` gives the row no RMSE and sets `stale_estimate`, and `summarise` counts `stale_estimates` per arm. Calibration outcomes carry neither field. **Operator-decided, OQ-8 (2026-11-08).** | A fit of the previous structure is not the adopted structure's estimate; charging it to the arm's RMSE mean would move the study's headline number on a bookkeeping gap. The reasoner keeps the choice to refit (no automatic refit). | Refit on adopt (changes the action and the playbook), or demote a stop after an unrefit adopt. |
 ```
 
 Open from lane F: the budget `limits` are enforced for tokens by `MeteredReasoner`; simulations, steps and
@@ -424,9 +425,12 @@ bias-variant model on two of them, which the study scores by prediction error on
 | transport-delay | budget_exhausted (0.35) | inconclusive (0.07) |
 ```
 
-Spark reached the actions but used them less well: on planted-offset it adopted the right child three times and never
-refitted or tested it, cycling on `score_hypotheses` until it stopped inconclusive by itself (no wrong claim; the
-recorded estimate is the stale root fit, improvements #26). On planted-lag it recovered the structure with a supported
+Spark reached the actions but used them less well: on planted-offset it asked to adopt the offset child three times
+and was refused each time (the child scored inadequate on the short-step train data), cycling on `score_hypotheses`
+until it stopped inconclusive by itself (no wrong claim). Correction, 2026-11-08 (OQ-8 lane): the first write-up
+read this as three accepted adopts without a refit; the step records show three refusals, so the RMSE 7.08 is the
+root's own short-data fit (`C` ≈ 314, `R` ≈ 0.40) on the test runs, not a stale estimate. The stale-estimate case
+(adopt, no refit, stop) remains possible and is now recorded by F-7 (improvements #26). On planted-lag it recovered the structure with a supported
 claim, which the scripted plan never managed after `pulse`. It also asked to adopt a node id spliced from two real ids
 (refused as unknown) and an inadequate node (refused: only a scored node can be adopted). Its quantized-offset run took
 34 minutes: three `score_hypotheses` with k = 4 each cost 1000–1800 simulations of the stiff `add_state` child, each

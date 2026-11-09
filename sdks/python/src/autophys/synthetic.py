@@ -612,6 +612,11 @@ class BenchRow:
     example: str | None = None
 
 
+def estimate_eligible(*, estimate_current: bool | None = None, stale_estimate: bool = False) -> bool:
+    """Whether an estimate belongs to the selected structure (OQ-8)."""
+    return estimate_current is not False and not stale_estimate
+
+
 def _reference_of(case_id: str) -> str | None:
     from .backtest import reference_of
 
@@ -702,8 +707,9 @@ def run_case(case: str, policy: str, seed: int, store=None, *, arm: str | None =
     wall = time.perf_counter() - t0
     if evaluator.truth:
         evaluator.reveal(inv)
-    est = out.estimate
-    predictions_at = inv.working_estimate()
+    eligible = estimate_eligible(estimate_current=out.estimate_current)
+    est = out.estimate if eligible else {}
+    predictions_at = inv.working_estimate() if eligible else None
     rel = evaluator.relative_errors(est) if est else {}
     physical = set(view.simulator.param_names)
     non_ids = sorted(set(out.non_identified) & physical)

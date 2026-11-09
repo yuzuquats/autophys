@@ -245,6 +245,10 @@ class Outcome:
     structures_tried: int | None = None
     alpha_spent: float | None = None
     censored_proposals: int | None = None
+    #: The structure (graph node id) the ``estimate`` was fitted to, and whether that is the working model
+    #: at the stop (OQ-8): an ``adopt`` without a refit leaves the previous structure's fit in ``estimate``.
+    estimate_structure: str | None = None
+    estimate_current: bool | None = None
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -254,7 +258,8 @@ class Outcome:
         return d
 
 
-DISCOVERY_OUTCOME_FIELDS = ("structure", "structures_tried", "alpha_spent", "censored_proposals")
+DISCOVERY_OUTCOME_FIELDS = ("structure", "structures_tried", "alpha_spent", "censored_proposals",
+                            "estimate_structure", "estimate_current")
 
 
 def _fmt(v: float) -> str:
@@ -865,6 +870,18 @@ class Investigation:
             out["identification"] = ident
         return deepcopy(out)
 
+    def _estimate_provenance(self) -> dict:
+        """OQ-8: which structure the latest fit (the outcome's ``estimate``) belongs to, and whether it is
+        the working model. No fit: no structure, not current."""
+        if self.fit is None:
+            return {"estimate_structure": None, "estimate_current": False}
+        key = self.fit_model
+        try:
+            structure = self.discovery.node_for_key(key).id
+        except Exception:  # a calibration variant name (never for a discovery run; kept for safety)
+            structure = key
+        return {"estimate_structure": structure, "estimate_current": key == self.model}
+
     def _adopt_fit(self, r: FitResult, model: str) -> None:
         self.fit, self.fit_model = r, model
         self.fit_id += 1
@@ -1414,9 +1431,12 @@ class Investigation:
                 structure: str | None = None) -> Outcome:
         self.wall += time.perf_counter() - t0
         reasons = list(reasons)
-        sens = self.sens if self.sens_fit == self.fit_id else None
+        fit_matches_model = self.fit is not None and self.fit_model == self.model
+        sens = self.sens if fit_matches_model and self._sensitivity_at_estimate() else None
+        validation_passed = (fit_matches_model and self.validation is not None
+                             and self.validation_fit == self.fit_id and self.validation.get("passed"))
         unchecked = False  # the closing check was attempted and could not run
-        if self.fit is not None and self.fit_model == self.model and sens is None:
+        if fit_matches_model and sens is None:
             try:
                 self.tool_analyze_sensitivity()
                 sens = self.sens
@@ -1435,9 +1455,11 @@ class Investigation:
         overrides = [p for p in claimed if p not in rule_ids]
         identified = [p for p in claimed if p in rule_ids]
         if status == "validated":
-            if self.fit is None or not self.fit.success:
-                reasons.append("latest fit did not converge" if self.fit else "no fit")
-            if not (self.validation and self.validation_fit == self.fit_id and self.validation.get("passed")):
+            if not fit_matches_model:
+                reasons.append("no fit for the current model" if self.fit is not None else "no fit")
+            elif not self.fit.success:
+                reasons.append("latest fit did not converge")
+            if not validation_passed:
                 reasons.append("validation split not passed at the latest fit")
             if non_ids and not unchecked:
                 reasons.append("not identified by the rule: " + ", ".join(non_ids))
@@ -1446,7 +1468,7 @@ class Investigation:
         elif status == "inconclusive" and not reasons:
             if non_ids:
                 reasons.append("not identified by the rule: " + ", ".join(non_ids))
-            if not (self.validation and self.validation_fit == self.fit_id and self.validation.get("passed")):
+            if not validation_passed:
                 reasons.append("validation split not passed at the latest fit")
         if overrides:
             # FINISH-WORDING: an unchecked rule has no verdict to disagree with.
@@ -1455,7 +1477,7 @@ class Investigation:
         claimed_structure = None
         if structure is not None:
             # Rule 9: a structure claim stands only for the adopted, supported, adequate, identified incumbent.
-            current_fit = self.fit is not None and self.fit_model == self.model and sens is not None
+            current_fit = fit_matches_model and sens is not None
             if self.discovery is None:
                 rule9 = ["structure: discovery is not enabled for this project"]
             else:
@@ -1470,7 +1492,8 @@ class Investigation:
                 claimed_structure = self.discovery.resolve(structure).id
         extra = {}
         if self.discovery is not None:
-            extra = {"structure": claimed_structure, **self.discovery.outcome_fields()}
+            extra = {"structure": claimed_structure, **self.discovery.outcome_fields(),
+                     **self._estimate_provenance()}
         out = Outcome(
             status=status,
             reasons=reasons,
