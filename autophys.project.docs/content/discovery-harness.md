@@ -343,6 +343,101 @@ until a run expands more than once or recalls; `add_state` adequacy depends on w
 designer picks (improvements #22); `add_term` fits can hit NaN and are retired (#23); supported claims
 reached e ≈ 1e304, the finite cap (#21).
 
+## End-to-end validation, 2026-11-08 (operator go: "validate the end to end discovery loop and architecture")
+
+Three passes with `studies/discovery-thermal.backtest/run_study.py` (commit ab478e1c), seed 0, six cases, on rwc-dev-01.
+Evidence, one directory per pass under `rwc-dev-01:~/workspace/fleet/evidence/autophys-discovery-20261108/`
+(`runs/<arm>/<case>/seed-0/` holds the workbook, the reasoner log, the memory root and the endpoint; `inspect_run.py`
+and `summarize_pass.py` beside them print a run's trajectory, graph events, outcome and memory notes).
+
+**1. The reason lane without a model** (`fake-reasoner-seed0`, every arm). `DiscoveryHeuristicResponder` reads only the
+rendered facts text and answers through `ReasonLanePolicy`, so the prompt, the JSON schema, reply parsing, decision
+validation and dispatch all run as they do for a model. 36 runs, 0 errors, 917 s, 821,766 tokens. Paired RMSE full − bare: -0.208, bootstrap CI [-0.317, -0.102]. Every one of the 36 rows equals the scripted smoke
+pass `smoke-seed0-v2` in status, recovery, wrong claim, false support and held-out RMSE: the text diagnostics carry
+every fact a discovery decision needs, and the reason-lane path adds nothing and loses nothing.
+
+```review-table
+| Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bare | 0.369 | 3/6 | 1/3 | 1/2 | 0/3 | 14,355 | 7 |
+| full | 0.160 | 4/6 | 0/3 | 2/2 | 0/3 | 24,084 | 11 |
+| linear_search | 0.160 | 4/6 | 0/3 | 2/2 | 0/3 | 24,084 | 11 |
+| null_claim | 0.160 | 5/6 | 0/3 | 1/1 | 0/3 | 24,082 | 11 |
+| null_memory | 0.160 | 4/6 | 0/3 | 2/2 | 0/3 | 24,084 | 11 |
+| random_designer | 1.382 | 2/6 | 0/3 | 3/3 | 0/3 | 26,272 | 12 |
+```
+
+**2. Live reasoner, GLM 5.3 flash** (`glm-seed0`, arms `full` and `bare`, gateway chat completions with the `system`
+role, effort low, 4000 completion tokens, 150k-token cap per run). 12 runs, 0 errors, 1702 s, 337,985 tokens. Paired RMSE full − bare: -0.238, bootstrap CI [-0.672, +0.087].
+
+```review-table
+| Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bare | 0.505 | 4/6 | 0/3 | 0/0 | 0/3 | 24,879 | 11 |
+| full | 0.267 | 5/6 | 0/3 | 1/1 | 0/3 | 31,452 | 12 |
+```
+
+```review-table
+| Case | bare | full |
+| --- | --- | --- |
+| null-twin | inconclusive (0.05) | inconclusive (0.05) |
+| out-of-grammar | inconclusive (0.82) | inconclusive (1.08) |
+| planted-lag | inconclusive (0.32) | inconclusive (0.05) |
+| planted-offset | inconclusive (1.35) | validated, recovered (0.05) |
+| quantized-offset | validated (0.31) | inconclusive (0.19) |
+| transport-delay | validated (0.19) | inconclusive (0.18) |
+```
+
+What the trajectories show (`summarize_pass.py glm-seed0`): on planted-offset the model fitted, saw the validation
+misfit, tried to `adopt` before anything was proposed (refused twice), then scored, proposed, scored, adopted the
+offset child, asked for fresh data, ran `test_claim`, refitted, validated and stopped with the structure: a supported
+claim, `off_T` = 0.3007. In a first probe of the same case it stopped "validated" without `test_claim`; rule 9 demoted
+that stop to inconclusive (`glm-probe-planted-offset`). On planted-lag it adopted the `add_state` child but its fit
+landed on a degenerate solution (`C` ≈ 15, `tau1` ≈ 1000, RMSE still 0.05) and it stopped without a claim test, again
+demoted. On the out-of-grammar cases the full arm abstained every time; the bare arm "validated" the plain or
+bias-variant model on two of them, which the study scores by prediction error only.
+
+**3. Live reasoner, Muse Spark 1.3** (`spark-seed0`, same arms and caps). 12 runs, 0 errors, 9398 s, 669,402 tokens. Paired RMSE full − bare: +1.001, bootstrap CI [-0.289, +3.347].
+
+```review-table
+| Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| bare | 0.314 | 3/6 | 1/3 | 1/2 | 0/3 | 45,520 | 16 |
+| full | 1.314 | 5/6 | 0/3 | 1/1 | 0/3 | 66,047 | 20 |
+```
+
+```review-table
+| Case | bare | full |
+| --- | --- | --- |
+| null-twin | validated, recovered (0.05) | inconclusive (0.05) |
+| out-of-grammar | inconclusive (0.29) | inconclusive (0.39) |
+| planted-lag | inconclusive (0.57) | validated, recovered (0.05) |
+| planted-offset | validated, **wrong claim** (0.30) | inconclusive (7.08) |
+| quantized-offset | validated (0.32) | inconclusive (0.25) |
+| transport-delay | budget_exhausted (0.35) | inconclusive (0.07) |
+```
+
+Spark reached the actions but used them less well: on planted-offset it adopted the right child three times and never
+refitted or tested it, cycling on `score_hypotheses` until it stopped inconclusive by itself (no wrong claim; the
+recorded estimate is the stale root fit, improvements #26). On planted-lag it recovered the structure with a supported
+claim, which the scripted plan never managed after `pulse`. It also asked to adopt a node id spliced from two real ids
+(refused as unknown) and an inadequate node (refused: only a scored node can be adopted). Its quantized-offset run took
+34 minutes: three `score_hypotheses` with k = 4 each cost 1000–1800 simulations of the stiff `add_state` child, each
+under the 20 s guard (improvements #27). Its transport-delay run took 97 minutes for the same reason (seven
+`score_hypotheses`, 4512 simulations), then adopted a two-state child, refitted it to held-out RMSE 0.065 and asked to
+stop; the harness demoted the stop because `tau1` and `tau2` were not identified, so the run ended inconclusive with no
+claim. The bare arm validated the wrong structure on planted-offset and spent its 24-step budget on transport-delay
+cycling `validate_predictions` (outcome `budget_exhausted`, the step meter, not tokens).
+
+**Reading.** The architecture does what it was built to do with real reasoners in the loop: no run on any arm made a
+false support, every attempt to claim a structure without fresh-data evidence was demoted by rule 9, every malformed or
+premature structural move was refused by the harness and recorded, and the only wrong claims came from the
+calibration-only arm. Model quality is visible and separable from harness behaviour: GLM follows the playbook's order
+when it reaches discovery but sometimes skips the claim test; Spark adopts correctly but loops. One seed and two cheap
+models fix none of the study's numbers; they validate the loop, the records and the scoring path. The memory seam was
+not exercised: each run starts with an empty corpus (isolation), so `recall` had nothing to return, and the one note per
+run is the graph export written at the end.
+
 ## Review log
 
 **R1–R10, Muse Wonder (full 1.0), 2026-11-08.** All ten adopted:

@@ -98,3 +98,13 @@ Seed 0, 2026-11-08, rwc-dev-01, operator-authorised (evidence under
   `random_designer` (its `sine_fast` request; after the disagreement designer's
   `pulse`, the `add_state1` fit stays inadequate), in 369 s. `linear_search` and
   `null_memory` equal `full`: one expansion and no recall never reach those seams.
+
+## End-to-end passes, 2026-11-08
+
+Seed 0, operator-authorised, evidence under `~/workspace/fleet/evidence/autophys-discovery-20261108/` on rwc-dev-01:
+
+* `fake-reasoner-seed0/`: `discovery-fake-reasoner`, every arm; 36 runs, 0 errors, 917 s, 821,766 tokens; equals `smoke-seed0-v2` row for row.
+* `glm-seed0/`: `reason` with glm-5.3-flash, arms full and bare; 12 runs, 0 errors, 1702 s, 337,985 tokens.
+* `spark-seed0/`: `reason` with muse-spark-1.3, arms full and bare; 12 runs, 0 errors, 9398 s, 669,402 tokens.
+
+Results and reading: `autophys.project.docs/content/discovery-harness.md`, "End-to-end validation, 2026-11-08".
