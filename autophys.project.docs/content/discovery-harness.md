@@ -540,6 +540,35 @@ run on claude-haiku-5-5; the planted-lag miss is the designer/adequacy question 
 
 This pass predates the pre-push fixes. A tighter run limit could shorten trajectories, and the current-model stop guard could increase abstention wherever an adopted model lacked its own fit and validation.
 
+## Production deploy, 2026-11-30
+
+Production `autophys.service` serves origin/master
+`49c9c1920f2f40ea8dcf011886a1c1d3c524ac71` (operator: "update production
+too"). It carries the 35 commits published since the previous production
+release, `36120a4`, including the shared documentation preset, the opt-in
+tento-web-next backend (production stays on the default `legacy-web` build),
+the tsh pack plugin, this harness and the reduced-motion fix for the header's
+GitHub link. The
+release is built from origin/master, not from a local checkout, so only
+published commits ship.
+
+- **Build.** The `ops/package.sh` steps on a `git archive` export of
+  origin/master: `cargo test --workspace --locked` 393 passed, 0 failed,
+  2 ignored; frontend 230 passed; release build with `AUTOPHYS_RELEASE=1`;
+  `build-web` status ok; packed (`web_id 58f40f4f…`).
+- **Rehearsal.** The packed binary on a spare loopback port against a
+  qualification collection and server database.
+- **Cutover.** The unit was backed up and its ExecStart repointed at the new
+  release; one restart, none since. Public `/api/healthz` reports the commit.
+  A headless browser shows the GitHub link's transition as `none` under
+  `prefers-reduced-motion: reduce` and the normal fade otherwise. The server
+  database was backed up first.
+- **Rollback.** No workbook format changed between `36120a4` and `49c9c19`, so
+  rollback is code-only: restore the unit backup
+  `autophys.service.before-49c9c19-reduced-motion-20261130`, `systemctl
+  --user daemon-reload`, restart.
+- **Dev** serves the web-next (Axum) build with the same fix.
+
 ## Review log
 
 **R1–R10, Muse Wonder (full 1.0), 2026-11-08.** All ten adopted:
