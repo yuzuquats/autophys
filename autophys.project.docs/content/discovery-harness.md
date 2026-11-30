@@ -86,12 +86,15 @@ exactly one seam (R10).
    cannot be `supported`; it is `underdetermined`, a first-class state.
 2. **Adequacy gates claims.** A node that fails the adequacy check is
    `inadequate` whatever its sibling ranking. Belief is relative; adequacy is
-   absolute. "Every model is wrong" is a detectable state.
+   absolute. "Every model is wrong" is a detectable state. Each score supersedes the prior check.
+   A check names the exact score it evaluated and covers the same observation batch. An incomplete
+   assessment can be retried and cannot satisfy the structure stop guard.
 3. **Fresh data only for claims.** Every data access goes through the
    `ExposureLedger` with a purpose. A structure's claim test uses only
-   observations acquired after the structure was registered, or never exposed
-   to it or to the proposer that made it. No reserved split is carved from
-   already-seen data.
+   observations unseen by any investigation tool, the structure and its
+   proposer. Policy facts may include acquisition metadata and diagnostics
+   whose inputs the tools already recorded. Discovery keys observations by experiment, settings,
+   samples and channel noise. Reordering samples or changing import provenance leaves the key unchanged.
 4. **Branch count is in the arithmetic.** Alpha wealth is split among sibling
    structures at registration, before any scoring; `Outcome` reports how many
    structures were tried and the wealth each spent.
@@ -99,7 +102,8 @@ exactly one seam (R10).
    consume `Belief`; `supported` and `stop` consume `Claim`. Types, not floats.
 6. **Every transition is recorded** with hashed inputs: proposer id, move,
    admission and its inputs, escalation tier and its trigger values, budget
-   debits.
+   debits. The registered batch, claim, measurement, or spend event is the
+   recovery point for its resource. A step summarizes the charges it incurred.
 7. **Measurement moves always wait for a human.** A `MeasurementSpec` proposal
    is `pending` until the operator attaches data or rejects it; it is valued by
    the designer first, so the human sees its expected worth.
@@ -279,7 +283,7 @@ Lane D, policies (`designer.py`, `objective.py`, `memory.py`, `search.py`, `poli
 | E-1 | ~~Separate `discovery` playbook and schema~~ **Operator changed 2026-11-08 (OQ-4): fold discovery into the default playbook and schema**; the cassette, Rust golden and SFT manifests are updated with it. | One vocabulary for every reasoner; the operator accepted the re-pinning cost. | Restore the separate playbook from 0b2146db. |
 | E-2 | The root is not adopted at construction; the working model is the root until an explicit `adopt`. | The fold forbids proposed→adopted; rule 9 still requires adoption. | Adopt the root in `build`. |
 | E-3 | Working-model keys are `incumbent:<id[:12]>`. | Keeps fit staleness correct across adopts. | Rename in `_discovery_root_variant`. |
-| E-4 | Claims use train-split observations only; fresh = unseen by the node and unused by its null's fit; reading facts is not exposure. | Facts are summaries (rule 3 applies to data, not digests). | Record a `facts` exposure purpose. |
+| E-4 | Claims use train observations that no investigation tool has read and that neither the node nor its proposer has seen. | A tool can inform the next decision for any node. The compact facts carry acquisition metadata and previously recorded diagnostics. | Change the claim's exposure scope. |
 | E-5 | Openness costs 1 per new structure and caps `k`; a spent meter ends the run `budget_exhausted`. | Admission and a smaller `limits.openness` disagreed otherwise, adding children before the debit failed. | Change `budget_limits`. |
 | E-6 | Resume reproduces `facts()["discovery"]`, model, budget and measurements, not the whole facts dict. | Existing resume does not restore validation or ranking either. | Extend `_replay`. |
 | E-7 | `propose_measurement` records a normal proposal with `experiment: "measurement:<channel>"`, so approve/attach_data work unchanged. | Reuses the existing human-approval flow. | A dedicated proposal event. |
@@ -311,10 +315,14 @@ data for a new measurement channel breaks incumbent fits; Rust embeds only the d
 | F-8 | `run_study.py --memory-corpus PASS_DIR...` seeds every memory-on run with the notes finished passes wrote (`build_corpus.py`: one `CorpusEntry` per run note, labelled with the run's family, duplicates dropped); the driver drops the entries of the case's own family before each run and the bench's same-family refusal stays as the guard. The corpus is fixed for the pass, so runs stay independent. The scripted plan (and so the fake reasoner) gains one `recall` step before `propose_model` in the discover branch, so the seam is exercised in every discovery arm (`null_memory` answers with no notes). **Operator-decided, OQ-10 (2026-11-08).** | Every run started with an empty corpus, so `null_memory` could not differ from `full` and the seam was unmeasured. | Share a growing corpus within an arm (changes the pre-registration), or drop the recall step. |
 ```
 
-Open from lane F: the budget `limits` are enforced for tokens by `MeteredReasoner`; simulations, steps and
-experiment hours rely on the harness ledger (lane E), and the `bare` arm sees only the project budgets.
-Five scripted smoke runs on synthetic data (no reasoner) exercised the path end to end; both discovery
-arms ended `inconclusive` on `planted-offset`, the `bare` arm validated the wrong structure (RMSE 0.30).
+The resolved bench configuration supplies the discovery ledger and caps project budgets for simulations,
+steps and experiment hours in every arm. `MeteredReasoner` charges policy and proposer calls to the run's token meter.
+Five scripted smoke runs on synthetic data (no reasoner) exercised the path end to end. Both discovery
+arms ended `inconclusive` on `planted-offset` and the `bare` arm validated the wrong structure (RMSE 0.30).
+These smoke runs predate the pre-push fixes. Tighter manifest limits could end runs earlier, and working-root timeouts could shorten stalled simulations.
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
 
 ## Validation of the build
 
@@ -346,11 +354,15 @@ edits; its source diff is saved beside the results. Evidence:
 | bare (calibration only) | 0.369 | 3/6 | 1/3 | 1/2 | 0/3 | validates plain thermal on planted offset: the wrong claim the study measures |
 ```
 
-Paired RMSE, full − bare: −0.208, bootstrap CI [−0.317, −0.102]. One seed proves the path, not the
-endpoint. Observations for the study proper: `linear_search` and `null_memory` cannot differ from `full`
-until a run expands more than once or recalls; `add_state` adequacy depends on which experiment the
-designer picks (improvements #22); `add_term` fits can hit NaN and are retired (#23); supported claims
-reached e ≈ 1e304, the finite cap (#21).
+This pass predates the pre-push fixes. `linear_search` could branch on its first expansion, so enforcing one child may lower recovery and increase abstention. Tighter manifest limits could end runs earlier.
+
+Paired RMSE, full − bare: −0.208, bootstrap CI [−0.317, −0.102]. `add_state` adequacy depends on which
+experiment the designer picks (improvements #22). `add_term` fits can hit NaN and are retired (#23).
+Supported claims reached e ≈ 1e304, the finite cap (#21).
+
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
 
 ## End-to-end validation, 2026-11-08 (operator go: "validate the end to end discovery loop and architecture")
 
@@ -365,6 +377,10 @@ validation and dispatch all run as they do for a model. 36 runs, 0 errors, 917 s
 pass `smoke-seed0-v2` in status, recovery, wrong claim, false support and held-out RMSE: the text diagnostics carry
 every fact a discovery decision needs, and the reason-lane path adds nothing and loses nothing.
 
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
+
 ```review-table
 | Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -376,8 +392,14 @@ every fact a discovery decision needs, and the reason-lane path adds nothing and
 | random_designer | 1.382 | 2/6 | 0/3 | 3/3 | 0/3 | 26,272 | 12 |
 ```
 
+This pass predates the pre-push fixes. The one-child limit can reduce `linear_search` recovery, and a tighter manifest cap can reduce steps. These runs used the grammar proposer.
+
 **2. Live reasoner, GLM 5.3 flash** (`glm-seed0`, arms `full` and `bare`, gateway chat completions with the `system`
 role, effort low, 4000 completion tokens, 150k-token cap per run). 12 runs, 0 errors, 1702 s, 337,985 tokens. Paired RMSE full − bare: -0.238, bootstrap CI [-0.672, +0.087].
+
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
 
 ```review-table
 | Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
@@ -406,7 +428,13 @@ landed on a degenerate solution (`C` ≈ 15, `tau1` ≈ 1000, RMSE still 0.05) a
 demoted. On the out-of-grammar cases the full arm abstained every time; the bare arm "validated" the plain or
 bias-variant model on two of them, which the study scores by prediction error only.
 
+This pass predates the pre-push fixes. Tighter run limits can shorten trajectories, and comparison exposure can reduce the data available for support. The grammar proposer made the refinements.
+
 **3. Live reasoner, Muse Spark 1.3** (`spark-seed0`, same arms and caps). 12 runs, 0 errors, 9398 s, 669,402 tokens. Paired RMSE full − bare: +1.001, bootstrap CI [-0.289, +3.347].
+
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
 
 ```review-table
 | Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
@@ -431,7 +459,8 @@ and was refused each time (the child scored inadequate on the short-step train d
 until it stopped inconclusive by itself (no wrong claim). Correction, 2026-11-08 (OQ-8 lane): the first write-up
 read this as three accepted adopts without a refit; the step records show three refusals, so the RMSE 7.08 is the
 root's own short-data fit (`C` ≈ 314, `R` ≈ 0.40) on the test runs, not a stale estimate. The stale-estimate case
-(adopt, no refit, stop) remains possible and is now recorded by F-7 (improvements #26). On planted-lag it recovered the structure with a supported
+(adopt, no refit, stop) still carries the stale-estimate marker from F-7 (improvements #26) and now ends
+inconclusive. On planted-lag it recovered the structure with a supported
 claim, which the scripted plan never managed after `pulse`. It also asked to adopt a node id spliced from two real ids
 (refused as unknown) and an inadequate node (refused: only a scored node can be adopted). Its quantized-offset run took
 34 minutes: three `score_hypotheses` with k = 4 each cost 1000–1800 simulations of the stiff `add_state` child, each
@@ -450,6 +479,8 @@ models fix none of the study's numbers; they validate the loop, the records and 
 not exercised: each run starts with an empty corpus (isolation), so `recall` had nothing to return, and the one note per
 run is the graph export written at the end.
 
+This pass predates the pre-push fixes. The working-root timeout can shorten stalled simulations, and a stop with stale validation now raises the abstention count if it previously validated.
+
 **4. Memory seam, seeded corpus** (`fake-memory-seed0`, OQ-10, `discovery-fake-reasoner`, planted-offset, arms
 `full` and `null_memory`, corpus built from `spark-seed0` and `glm-seed0`: 12 notes,
 thermal-lag 4, thermal-nonlinear 2, thermal-offset 6; the offset-family notes are dropped for this case).
@@ -463,12 +494,18 @@ region where every simulation stays under the 20 s guard. The OQ-7 budget starts
 cut a running one, so a single stiff structure can still take minutes; a deadline inside the fit is the follow-up
 (improvements #29).
 
+This pass predates the pre-push fixes. Manifest limits and the working-root timeout can shorten a rerun, while the per-simulation guard still permits a stiff child to accumulate wall time across calls.
+
 ## Haiku probe, 2026-11-08 (OQ-11)
 
 `haiku-seed0`: `reason` with claude-haiku-5-5 via the gateway (`system` role, 4000 completion tokens, 150k-token
 cap), arms `full` and `bare`, cases planted-offset, planted-lag and out-of-grammar, seed 0, run on HEAD 313e56ce with
 OQ-7..10 in place and the full arm seeded with the OQ-10 corpus built from `glm-seed0` and `spark-seed0` (six notes
 after the own-family filter). 6 runs, 0 errors, 1016 s, 624,908 tokens. Paired RMSE full − bare: -0.079, bootstrap CI [-0.253, +0.076].
+
+This result predates round 2. Using selected sensor-bias variants can lower bare-arm RMSE and move full − bare upward.
+
+This result predates round 3. Excluding unrefit adoptions can raise an arm mean when the omitted errors were below it, lower it when they were above it, and remove affected pairs.
 
 ```review-table
 | Arm | RMSE mean | Abstain | Error | Recovery | False support | Tokens/run | Steps/run |
@@ -500,6 +537,8 @@ not overclaim anywhere, so the harness is not what stopped GLM and Spark. The OQ
 measuring: the model avoided structure claims altogether rather than running the claim test, so the study's
 false-support rate cannot be measured on a model that never claims (improvements #30). The pre-registered study can
 run on claude-haiku-5-5; the planted-lag miss is the designer/adequacy question (#22), not a model question.
+
+This pass predates the pre-push fixes. A tighter run limit could shorten trajectories, and the current-model stop guard could increase abstention wherever an adopted model lacked its own fit and validation.
 
 ## Review log
 
@@ -537,6 +576,41 @@ the hypothesis pair they separate, expected discrimination and cost; the
 `exposed` event binds attached data to node ids. G10: the A/B protocol is
 pre-registered below; this build logs censored proposals (`rejected` events)
 and every budget debit at the proposer and authorisation seams.
+
+**Pre-push review, Codex gpt-6.2-astra, 2026-11-29.**
+
+1. Model comparison records fit exposure for every variant, including comparisons without adoption.
+2. Claim batches reject duplicate observation IDs before likelihood calculation, and both SDKs reject duplicate IDs in recorded batches.
+3. Validated stops require a fit, sensitivity and passing validation for the working model.
+4. Discovery scoring and claim prediction use the investigation's fixed parameter values.
+5. Claim writes require a successful alpha debit. A failed write restores the debit, and replay takes it from the first claim event.
+6. Proposal batches respect the parent's remaining child capacity. Linear search allows one child per parent.
+7. Bench runs apply the resolved manifest configuration and its budget limits.
+8. The initial working model uses the simulation timeout during optimization and validation.
+9. The reasoner proposer uses the policy's bench-wrapped reasoner, so proposal calls count in the cassette and token meter. The historical passes used the grammar proposer.
+10. The up-to-date count uses the live set before scoring can retire nodes.
+
+**Pre-push review round 2, Codex gpt-6.2-astra, 2026-11-29.**
+
+- R2-1 and R2-4. Proposal batches store registration with the children and replay openness from that registration. Alpha is reserved before the likelihood, with the claim and verdict committed together. Scoring commits a complete assessment. Steps and simulation attempts are charged as they start, experiment hours follow the measurement, and completed reasoner replies record token usage even when they exceed the limit.
+- R2-2. Inspection, fitting, scoring, sensitivity, validation, curves, plots and experiment design record exposure. Claim exposure covers competing nodes as well.
+- R2-3 and R2-6. Outlook, validation, sensitivity and the benchmark use the working model's fit or recorded handoff. Held-out scoring uses the selected simulator in both study arms. A validated stop still needs its own fit.
+- R2-5. Grammar and reasoner batches filter canonical duplicates before selecting refinements.
+- R2-7. Policy and proposer failures become recorded steps and terminal outcomes when the investigation cannot continue.
+- R2-8. The scoring and exposure seams use the same observation ID helper.
+
+**Pre-push review round 3, Codex gpt-6.2-astra, 2026-11-29.**
+
+- R3-1. The live runner, endpoint scorer and summaries exclude estimate metrics for unrefit adoptions, including supplied errors and both sides of paired comparisons.
+- R3-2. Completed diagnostics record their dataset version. Resume restores the recorded results and rebuilds sensitivity on that version. A new computation records its exposure before reading the data.
+- R3-3. A new score invalidates the preceding adequacy check. The Python and Rust folds require each check to match the current score and its observation batch. Incomplete checks stay eligible for scoring and block a structure stop.
+- R3-4. Exposure and claim freshness use a content key independent of import, ordering and split metadata. Dataset and measurement record identifiers keep their existing meaning.
+- R3-5. Graph and investigation reads detach nested state from the data handed to policies and tools.
+
+**Pre-push review round 4, Claude Opus 5.5, 2026-11-30.** The operator chose this reviewer while the Codex reviewer was unavailable.
+
+- R4-1. The cached sensitivity records the model it belongs to. Ranking, the experiment outlook, the step trace, the final identifiability check and the reveal reuse it only for the working model at its working estimate, so ranking right after an adoption recomputes at the handoff.
+- R4-2. When waiting picks up another writer's attachment, the measurements are copied into the handle's own dataset and the discovery harness reads that same dataset, so later diagnostics record the version that replay checks.
 
 ## Pre-registered study protocol (review R10/G10)
 
