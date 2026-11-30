@@ -89,6 +89,9 @@ queueMicrotask(() => {
       visibility: hidden; pointer-events: none;
       transition: opacity 180ms ease, visibility 0s linear 180ms, max-width 700ms var(--ck-ease),
         margin-left 700ms var(--ck-ease); }
+    @media (prefers-reduced-motion: reduce) {
+      .ck-header .ap-github-link, .ck-header[data-app] .ap-github-link { transition: none; }
+    }
     /* Phones drop GitHub and keep Try now, Docs and Studies; Studies goes below
        370px, where it would push Try now into the wordmark. */
     @media (max-width: 479px) { .ck-header .ap-github-link { display: none; } }
