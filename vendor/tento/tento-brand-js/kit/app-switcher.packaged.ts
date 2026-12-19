@@ -18,9 +18,20 @@ export type PackagedAppSwitcher = {
   readonly footer: AppSwitcher.Footer | null;
   /** The design's tokens per variant (`AppSwitcher.Props.tokens`), or `null` for the host's own. */
   readonly tokens: PackagedAppSwitcher.Tokens | null;
+  /**
+   * A hosted roster: its manifest URL (`TENTO_APP_SWITCHER_URL` in the
+   * packager's `.env`) and the domain its links may use
+   * (`TENTO_APP_SWITCHER_SITE`, defaulting to the URL's host), or `null`
+   * for none. A host that attaches
+   * `HostedRosterLoader` (kit/app-switcher.hosted.ts) starts from the packaged
+   * apps above and adopts each validated revision before the next opening.
+   */
+  readonly hosted: PackagedAppSwitcher.Hosted | null;
 };
 
 export namespace PackagedAppSwitcher {
+  /** `new HostedRosterLoader(url, { site })`: the manifest URL and the domain its links may use. */
+  export type Hosted = { readonly url: string; readonly site: string };
   /** Tokens for a light and a dark variant; a host picks the one on screen. */
   export type Tokens = {
     readonly light?: AppSwitcher.Tokens;

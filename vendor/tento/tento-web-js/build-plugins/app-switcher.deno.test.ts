@@ -213,6 +213,47 @@ Deno.test("a manifest without footer or tokens packages them as null", async () 
   const { contents } = (await packageAppSwitcher(join(root, "html"), "on"))!;
   assertStringIncludes(contents, "footer: null,");
   assertStringIncludes(contents, "tokens: null,");
+  assertStringIncludes(contents, "hosted: null,");
+});
+
+Deno.test("TENTO_APP_SWITCHER_URL and _SITE in .env package the hosted roster; bad values fail the build unechoed", async () => {
+  const url = "https://ui.example.com/app-switcher/v1/manifest.json";
+  const root = await site({
+    "html/app-switcher.json": MANIFEST,
+    "html/.env": `TENTO_APP_SWITCHER=on\nTENTO_APP_SWITCHER_URL=${url}\nTENTO_APP_SWITCHER_SITE=example.com\n`,
+    "html/app-switcher/calendar.svg": ICON,
+    "html/app-switcher/autophys.svg": ICON,
+  });
+  Deno.env.delete("TENTO_APP_SWITCHER");
+  const { out } = await bundle(root);
+  const hosted = (out as { hosted: { url: string; site: string } }).hosted;
+  assertEquals(hosted, { url, site: "example.com" });
+  assert(Object.isFrozen(hosted));
+  const html = join(root, "html");
+  const env = (lines: string) => Deno.writeTextFile(join(html, ".env"), `TENTO_APP_SWITCHER=on\n${lines}\n`);
+  await env(`TENTO_APP_SWITCHER_URL=${url}`);
+  assertStringIncludes((await packageAppSwitcher(html, undefined))!.contents, `"site":"ui.example.com"`);
+  for (const bad of ["http://ui.example.com/m.json", "https://u:secret@ui.example.com/m.json", "https://ui.example.com:8443/m.json", "https://ui.example.com/m.json#x", "not a url"]) {
+    await env(`TENTO_APP_SWITCHER_URL=${bad}`);
+    const error = await assertRejects(() => packageAppSwitcher(html, undefined), Error, "TENTO_APP_SWITCHER_URL");
+    assert(!error.message.includes("secret"), "the rejected value was echoed");
+  }
+  for (const bad of ["evil.test", "com", "ample.com", "Example.com", "example.com."]) {
+    await env(`TENTO_APP_SWITCHER_URL=${url}\nTENTO_APP_SWITCHER_SITE=${bad}`);
+    await assertRejects(() => packageAppSwitcher(html, undefined), Error, "TENTO_APP_SWITCHER_SITE");
+  }
+  // The URL's own host packages as the site in any form, as the loader accepts it.
+  for (const host of ["ui.example.com.", "localhost", "[::1]"]) {
+    await env(`TENTO_APP_SWITCHER_URL=https://${host}/m.json`);
+    assertStringIncludes((await packageAppSwitcher(html, undefined))!.contents, `"site":${JSON.stringify(host)}`);
+  }
+  await env("TENTO_APP_SWITCHER_URL=https://192.0.2.1/m.json\nTENTO_APP_SWITCHER_SITE=2.1");
+  await assertRejects(() => packageAppSwitcher(html, undefined), Error, "TENTO_APP_SWITCHER_SITE");
+  await env("TENTO_APP_SWITCHER_SITE=example.com");
+  await assertRejects(() => packageAppSwitcher(html, undefined), Error, "without TENTO_APP_SWITCHER_URL");
+  // Switched off, the URL is not bundled either.
+  await Deno.writeTextFile(join(html, ".env"), `TENTO_APP_SWITCHER=off\nTENTO_APP_SWITCHER_URL=${url}\n`);
+  assert(!(await packageAppSwitcher(html, undefined))!.contents.includes("ui.example.com"));
 });
 
 Deno.test("switch off bundles no footer or token from a self-contained manifest", async () => {

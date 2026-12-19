@@ -1,4 +1,5 @@
 import { AppSwitcher } from "@tento-brand/kit/app-switcher";
+import { attachHostedRoster, HostedRosterLoader } from "@tento-brand/kit/app-switcher.hosted";
 import { PACKAGED_APP_SWITCHER } from "@tento-brand/kit/app-switcher.packaged";
 
 /**
@@ -10,6 +11,13 @@ import { PACKAGED_APP_SWITCHER } from "@tento-brand/kit/app-switcher.packaged";
  * TENTO_APP_SWITCHER=on is set in the untracked html/.env or the build's
  * environment (html/.env.example). Otherwise, as in any clone of the
  * repository, nothing is packaged and this mounts nothing.
+ *
+ * When the same html/.env also sets TENTO_APP_SWITCHER_URL (and, for links
+ * beyond the manifest's own host, TENTO_APP_SWITCHER_SITE), the packaged
+ * apps are only where the switcher starts. The kit's hosted roster loader
+ * fetches the manifest at that URL, and each time the card is about to open
+ * it shows the newest valid roster: apps, tiles, label and footer. The colour
+ * tokens stay the packaged ones. A failed fetch keeps whatever was showing.
  *
  * The brand link stays the link it was (home on the landing, back to the
  * deck in the app): the switcher only wraps it. The card's margins are
@@ -29,6 +37,8 @@ export function mountAppSwitcher(brand: HTMLAnchorElement, mark: () => Element |
     tokens: packaged.tokens?.light,
   });
   switcher.classList.add("ap-app-switcher");
+  const hosted = packaged.hosted;
+  if (hosted != null) attachHostedRoster(switcher, new HostedRosterLoader(hosted.url, { site: hosted.site }));
   brand.replaceWith(switcher);
   switcher.append(brand);
   return switcher;

@@ -131,6 +131,14 @@
       "manifest_sha256": "d028fbe262ac336d9f4eab805edee3e396aa0b26a3567ffe1b8609a363af2b67",
       "files": 2459,
       "description": "Upstream portable router fixes for Axum SSE shutdown, app bundle revalidation, and typed route captures."
+    },
+    {
+      "name": "repin-20261218-hosted-roster",
+      "file": "pinned-20261218-hosted-roster.json",
+      "upstream_commit": "ad75645693136225b4b7607812a51a65238e9e19",
+      "manifest_sha256": "38954cd3b2c0920b35515c0d6f20a1b2b600a68f307ff0a4587a51835f4a6f2d",
+      "files": 2461,
+      "description": "The app switcher's hosted roster from upstream tento: kit/app-switcher.hosted.ts and its test are new, kit/app-switcher.ts gains prepareOpen, image tiles and the catalog focus fallbacks, and the packager and its packaged type carry TENTO_APP_SWITCHER_URL as `hosted`. Upstream's tento-brand-core-js/kit maps to vendor/tento/tento-brand-js/kit."
     }
   ]
 }

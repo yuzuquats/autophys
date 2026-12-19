@@ -408,6 +408,18 @@ into the `git archive` export before `build-web`, or run `build-web` with
 contains `autotrade.lona.so`. A release built without the switch ships no
 switcher, which is correct for builds made outside Lona.
 
+For a hosted build that follows the family roster (decision AS-7), the
+host's `html/.env` also sets
+`TENTO_APP_SWITCHER_URL=https://ui.lona.so/app-switcher/v1/manifest.json`
+and `TENTO_APP_SWITCHER_SITE=lona.so`, the domain the family apps share.
+The page then refreshes its apps from the roster ui.lona.so serves. Check
+that the bundle carries the URL: `routes/index.root.js` contains
+`ui.lona.so/app-switcher/v1/manifest.json`. Keep copying in the packaged
+`html/app-switcher.json`. The card shows it until the first valid roster
+arrives, and it stays if no fetch succeeds. To stop following the roster,
+remove both settings and rebuild. Releases built before that deploy,
+including the 2026-12-18 recopy below, make no manifest request.
+
 ## Deck fixes and cookbook re-vendor published (2026-11-08)
 
 Pushed autophys 7059330..a43ed9b: the simplified cases slide, the short-phone
@@ -600,3 +612,21 @@ dev--autophys.lona.so/index.root.js is byte-identical to the staged
 release (sha256 5164e2cd61cd425fbd72d67be2e589ac4a44ca833042c605a90ac0290a6a324f).
 Rollback: point services/autophys-dev/current back to
 5ba5c3f-web-20261109112246 and restart autophys-dev.service.
+
+## Switcher roster recopied and redeployed (2026-12-18)
+
+The family roster grew to 15 apps (Tento, Fleet and Palette were added). Production
+still showed the 12-app copy it had been packaged with. Web-only release
+`services/autophys/49c9c19-palette-switcher-03e27da91c` was built from a
+`git archive` of the live commit 49c9c19, the host's untracked html/.env,
+and tento's lona-switcher.json at e6b291c1cf (sha256 prefix 03e27da91c,
+15 apps), recopied to the host's html/app-switcher.json. The native binary
+was copied from 49c9c19-reduced-motion-20261130. Frontend tests pass (230).
+A rehearsal on a spare port with an empty HOME passed before the cutover.
+autophys.service now runs the new release, and healthz reports commit
+49c9c19. A headless capture of autophys.lona.so taken from rwc-05 shows all
+15 apps and the studio footer. The dev site was not updated.
+Rollback: restore `~/.config/systemd/user/autophys.service` from
+`autophys.service.before-49c9c19-palette-switcher-03e27da91c`, then run
+`systemctl --user daemon-reload` and restart autophys.service. The old
+manifest is kept in the release's `qualification/app-switcher.json.before`.

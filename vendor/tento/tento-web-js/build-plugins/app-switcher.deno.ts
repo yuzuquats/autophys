@@ -26,10 +26,17 @@ import { dirname, isAbsolute, join, relative, resolve, SEPARATOR as SEP } from "
  *   `TENTO_APP_SWITCHER=on` bundles the apps' links and icons; `off` bundles
  *   none of them. The process environment's `TENTO_APP_SWITCHER` overrides
  *   the file. With neither, the switcher is off, so a fresh clone of a site
- *   builds without it; only a host that opts in gets the switcher.
+ *   builds without it; only a host that opts in gets the switcher. The same
+ *   file may set `TENTO_APP_SWITCHER_URL`, an HTTPS URL of a hosted roster
+ *   manifest (kit/app-switcher.hosted.ts), and `TENTO_APP_SWITCHER_SITE`,
+ *   the domain its links may use: the manifest's host or a parent domain of
+ *   it, defaulting to the host. They are packaged as `hosted: { url, site }`
+ *   so the site can refresh its apps at runtime. Both are read from the file
+ *   only. The file is a bundle input, so a change to it rebuilds, which a
+ *   process variable outside the stamp's `ENV_NAMES` would not.
  *
  * This plugin replaces any module whose path ends in `app-switcher.packaged.ts`
- * (on disk, `tento-brand-js/kit/app-switcher.packaged.ts`, which exports
+ * (on disk, `tento-brand-core-js/kit/app-switcher.packaged.ts`, which exports
  * `undefined`) with the packaged model:
  *
  * - no manifest beside the routes: the module is left as it is (`undefined`,
@@ -37,8 +44,8 @@ import { dirname, isAbsolute, join, relative, resolve, SEPARATOR as SEP } from "
  *   own default);
  * - a manifest and the switch off: `null` (no switcher; nothing from the
  *   manifest is bundled);
- * - a manifest and the switch on: `{ label, apps, footer, tokens }` (`null`
- *   for an absent footer or tokens), with every icon file imported as text
+ * - a manifest and the switch on: `{ label, apps, footer, tokens, hosted }`
+ *   (`null` for an absent footer, tokens or URL), with every icon file imported as text
  *   through the SVG loader, so the manifest and icons are inputs of the
  *   build like any other source file; inline `svg` icons are bundled as
  *   they are.
@@ -78,6 +85,8 @@ export class AppSwitcherPlugin implements esbuild.Plugin {
 }
 
 export const APP_SWITCHER_ENV = "TENTO_APP_SWITCHER";
+export const APP_SWITCHER_URL_ENV = "TENTO_APP_SWITCHER_URL";
+export const APP_SWITCHER_SITE_ENV = "TENTO_APP_SWITCHER_SITE";
 export const APP_SWITCHER_MANIFEST = "app-switcher.json";
 export const APP_SWITCHER_ENV_FILE = ".env";
 
@@ -125,7 +134,8 @@ export async function packageAppSwitcher(
   const manifestText = await readOptional(manifestPath);
   if (manifestText == null) return null;
   const watchFiles = [manifestPath, envPath];
-  const fileSwitch = parseEnvFile(await readOptional(envPath) ?? "", envPath)[APP_SWITCHER_ENV];
+  const env = parseEnvFile(await readOptional(envPath) ?? "", envPath);
+  const fileSwitch = env[APP_SWITCHER_ENV];
   const raw = processSwitch ?? fileSwitch ?? "off";
   const on = parseSwitch(raw, processSwitch != null ? `$${APP_SWITCHER_ENV}` : envPath);
   if (!on) {
@@ -135,6 +145,7 @@ export async function packageAppSwitcher(
     };
   }
   const manifest = parseManifest(manifestText, manifestPath);
+  const hosted = parseHosted(env, envPath);
   const icons: string[] = [];
   /** Per app: the import binding of its icon file, or its inline markup as a literal. */
   const iconExprs: string[] = [];
@@ -184,6 +195,7 @@ export async function packageAppSwitcher(
     `  ]),`,
     `  footer: ${footer},`,
     `  tokens: ${tokens},`,
+    `  hosted: ${hosted == null ? "null" : `Object.freeze(${JSON.stringify(hosted)})`},`,
     `});`,
     ``,
   ].join("\n");
@@ -196,6 +208,45 @@ export function parseSwitch(value: string, source: string): boolean {
   if (v === "on" || v === "1" || v === "true") return true;
   if (v === "off" || v === "0" || v === "false" || v === "") return false;
   throw new Error(`${source}: ${APP_SWITCHER_ENV}=${JSON.stringify(value)}; expected on or off`);
+}
+
+/**
+ * The hosted roster from `.env`: `null` without a URL. The URL must be
+ * absolute HTTPS with no credentials, port or fragment. The site defaults to
+ * the URL's host; when set, it must be that host or a parent domain of it
+ * with two or more lowercase ASCII labels, the last starting with a letter
+ * (so an IP address has no parent site).
+ * These are the rules kit/app-switcher.hosted.ts applies again at runtime.
+ * Errors name the file and variable but never echo the value, which could
+ * carry a pasted password.
+ */
+export function parseHosted(env: Record<string, string>, source: string): { url: string; site: string } | null {
+  const value = env[APP_SWITCHER_URL_ENV];
+  const siteValue = env[APP_SWITCHER_SITE_ENV];
+  if (!value) {
+    if (siteValue) throw new Error(`${source}: ${APP_SWITCHER_SITE_ENV} is set without ${APP_SWITCHER_URL_ENV}`);
+    return null;
+  }
+  let url: URL | null = null;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    // reported below
+  }
+  if (url == null || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
+    throw new Error(`${source}: ${APP_SWITCHER_URL_ENV} must be an https URL with no credentials, port or fragment`);
+  }
+  // The URL's own host is always a valid site, whatever its form (a trailing dot, localhost, an IP literal).
+  const site = siteValue ? siteValue.trim() : url.hostname;
+  if (
+    site !== url.hostname &&
+    !(/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*\.?$/.test(site) && url.hostname.endsWith(`.${site}`))
+  ) {
+    throw new Error(
+      `${source}: ${APP_SWITCHER_SITE_ENV} must be the host of ${APP_SWITCHER_URL_ENV} or a parent domain of it`,
+    );
+  }
+  return { url: url.href, site };
 }
 
 /** `KEY=value` lines; blank lines and `#` comments are skipped, and one pair of surrounding quotes is removed. */

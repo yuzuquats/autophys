@@ -375,6 +375,9 @@ export class AppSwitcher extends LonaWebComponent {
     if (name === "disabled" && this.hasAttribute("disabled")) this.hide();
   }
 
+  /** Run synchronously before a closed sheet paints or moves keyboard focus. */
+  prepareOpen: (() => void) | undefined;
+
   /** Open the sheet until an explicit close (a click outside, Escape, Tab out). `focus` moves focus to the first item. */
   show(options: { readonly focus?: boolean } = {}): void {
     this.open("pinned", options.focus === true);
@@ -397,8 +400,10 @@ export class AppSwitcher extends LonaWebComponent {
   /** `hover` (hover intent) closes when the pointer leaves; `pinned` waits for an explicit close. */
   private open(mode: "hover" | "pinned", focus: boolean): void {
     this.clearTimers();
-    if (this.hasAttribute("disabled") || this._apps.length === 0) return;
+    if (this.hasAttribute("disabled")) return;
     const wasOpen = this.isOpen;
+    if (!wasOpen) this.prepareOpen?.();
+    if (this._apps.length === 0) return;
     this.mode = mode;
     if (!wasOpen) {
       // A sheet still fading out fades back in from where it is.
@@ -833,7 +838,7 @@ export class AppSwitcher extends LonaWebComponent {
       }
 
       #chevron:focus-visible {
-        outline: 2px solid currentColor;
+        outline: var(--catalog-focus-outline, 2px solid currentColor);
         outline-offset: 1px;
       }
 
@@ -985,7 +990,7 @@ export class AppSwitcher extends LonaWebComponent {
       }
 
       #footer-link:focus-visible {
-        box-shadow: inset 0 0 0 2px currentColor;
+        box-shadow: var(--catalog-focus-shadow, inset 0 0 0 2px currentColor);
       }
 
       span[part~="footer-detail"] {
@@ -1020,7 +1025,7 @@ export class AppSwitcher extends LonaWebComponent {
       }
 
       a[part~="item"]:focus-visible {
-        box-shadow: inset 0 0 0 2px currentColor;
+        box-shadow: var(--catalog-focus-shadow, inset 0 0 0 2px currentColor);
       }
 
       a[part~="item"][aria-current="page"] {
@@ -1045,7 +1050,7 @@ export class AppSwitcher extends LonaWebComponent {
         line-height: 0;
       }
 
-      span[part~="icon"] > svg {
+      span[part~="icon"] > :is(svg, img) {
         display: block;
         width: 100%;
         height: 100%;
